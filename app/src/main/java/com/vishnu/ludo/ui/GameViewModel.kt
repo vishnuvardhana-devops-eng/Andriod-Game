@@ -26,6 +26,17 @@ enum class Fx { DICE, STEP, OPEN, CAPTURE, HOME, SIX, WIN, TURN }
 
 enum class GameMode { VS_COMPUTER, PASS_AND_PLAY }
 
+enum class EffectKind { CAPTURE, HOME, OPEN }
+
+/** A short particle burst drawn on the board at grid position ([x], [y]). */
+data class BoardEffect(val id: Long, val kind: EffectKind, val x: Float, val y: Float, val color: PlayerColor)
+
+/** Big pop-up text such as "SIX!" or "CAPTURED!". */
+data class Banner(val id: Long, val text: String, val color: PlayerColor)
+
+/** Seconds a human gets to act before the game plays for them. */
+const val TURN_SECONDS = 20
+
 class GameViewModel : ViewModel() {
 
     var state by mutableStateOf<GameState?>(null)
@@ -45,6 +56,43 @@ class GameViewModel : ViewModel() {
     var movingToken by mutableStateOf<Token?>(null)
         private set
 
+    var effects by mutableStateOf<List<BoardEffect>>(emptyList())
+        private set
+    var banner by mutableStateOf<Banner?>(null)
+        private set
+
+    /** Changes every time a player must act, so the UI can restart the turn timer ring. */
+    var turnSerial by mutableIntStateOf(0)
+        private set
+
+    /** Clockwise quarter turns applied to the board so the local player sits bottom-left, like Ludo King. */
+    var viewTurns by mutableIntStateOf(0)
+        private set
+
+    private var nextId = 0L
+
+    private fun effect(kind: EffectKind, at: Pair<Float, Float>, color: PlayerColor) {
+        effects = (effects + BoardEffect(nextId++, kind, at.first, at.second, color)).takeLast(6)
+    }
+
+    private fun showBanner(text: String, color: PlayerColor) {
+        banner = Banner(nextId++, text, color)
+    }
+
+    /** Called by the UI when the turn timer runs out: plays the obvious move for the player. */
+    fun autoPlay(serial: Int) {
+        val s = state ?: return
+        if (serial != turnSerial || s.currentPlayer.isBot) return
+        when (s.phase) {
+            Phase.ROLL -> onDiceTapped(s.currentPlayer.color)
+            Phase.MOVE -> {
+                val d = s.dice ?: return
+                onTokenTapped(BotBrain.choose(s, d, LudoEngine.movableTokens(s, d)))
+            }
+            else -> Unit
+        }
+    }
+
     private val _fx = MutableSharedFlow<Fx>(extraBufferCapacity = 16)
     val fx: SharedFlow<Fx> = _fx
 
@@ -60,11 +108,15 @@ class GameViewModel : ViewModel() {
         this.mode = mode
         lastSetup = mode to players
         val first = players.indexOfFirst { !it.isBot }.coerceAtLeast(0)
+        viewTurns = com.vishnu.ludo.game.BoardGeometry.turnsToBottomLeft(players[first].color)
         val s = LudoEngine.newGame(players)
-        state = s.copy(currentIndex = first, message = "${players[first].name}'s turn")
+        state = s.copy(currentIndex = first, message = turnText(players[first]))
         rolling = false
         movingToken = null
         diceFace = 6
+        effects = emptyList()
+        banner = null
+        turnSerial++
         scheduleBot()
     }
 
@@ -134,11 +186,15 @@ class GameViewModel : ViewModel() {
 
         if (sixes == 3) {
             state = s.copy(phase = Phase.ANIMATING, message = "Three 6s! $name loses the turn")
+            showBanner("3 SIXES!", s.currentPlayer.color)
             delay(1100)
             passTurn()
             return
         }
-        if (dice == 6) _fx.tryEmit(Fx.SIX)
+        if (dice == 6) {
+            _fx.tryEmit(Fx.SIX)
+            showBanner("SIX!", s.currentPlayer.color)
+        }
 
         val options = LudoEngine.movableTokens(s, dice)
         when {
@@ -160,6 +216,7 @@ class GameViewModel : ViewModel() {
             }
             else -> {
                 state = s.copy(phase = Phase.MOVE, message = "Rolled $dice · tap a token")
+                turnSerial++
             }
         }
     }
@@ -173,6 +230,7 @@ class GameViewModel : ViewModel() {
         if (token.inYard) {
             showProgress(working, token, 0)
             _fx.tryEmit(Fx.OPEN)
+            effect(EffectKind.OPEN, com.vishnu.ludo.game.BoardGeometry.tokenCenter(token.copy(progress = 0)), token.color)
             delay(260)
         } else {
             var p = token.progress
@@ -190,8 +248,16 @@ class GameViewModel : ViewModel() {
         val color = token.color
         val name = before.currentPlayer.name
 
-        if (outcome.captured.isNotEmpty()) _fx.tryEmit(Fx.CAPTURE)
-        if (outcome.reachedHome) _fx.tryEmit(Fx.HOME)
+        if (outcome.captured.isNotEmpty()) {
+            _fx.tryEmit(Fx.CAPTURE)
+            outcome.captured.forEach { effect(EffectKind.CAPTURE, com.vishnu.ludo.game.BoardGeometry.tokenCenter(it), it.color) }
+            showBanner("CAPTURED!", color)
+        }
+        if (outcome.reachedHome) {
+            _fx.tryEmit(Fx.HOME)
+            effect(EffectKind.HOME, com.vishnu.ludo.game.BoardGeometry.FINISH_SPOT.getValue(color), color)
+            showBanner("HOME!", color)
+        }
 
         if (s.hasFinished(color) && color !in s.winners) {
             s = s.copy(winners = s.winners + color)
@@ -219,12 +285,19 @@ class GameViewModel : ViewModel() {
                 else -> "Six! $name rolls again"
             }
             state = s.copy(phase = Phase.ROLL, message = why)
+            turnSerial++
             scheduleBot()
         } else {
             state = s
             if (outcome.captured.isNotEmpty()) delay(200)
             passTurn()
         }
+    }
+
+    private fun turnText(p: Player): String = when {
+        p.isBot -> "${p.name} is thinking…"
+        p.name == "You" -> "Your turn · tap the dice"
+        else -> "${p.name}'s turn · tap the dice"
     }
 
     private fun showProgress(base: GameState, token: Token, progress: Int) {
@@ -242,9 +315,10 @@ class GameViewModel : ViewModel() {
             phase = Phase.ROLL,
             consecutiveSixes = 0,
             dice = null,
-            message = if (p.isBot) "${p.name} is thinking…" else "${p.name}'s turn · tap the dice",
+            message = turnText(p),
         )
         _fx.tryEmit(Fx.TURN)
+        turnSerial++
         scheduleBot()
     }
 }

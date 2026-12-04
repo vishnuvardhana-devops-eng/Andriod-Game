@@ -1,6 +1,15 @@
 package com.vishnu.ludo.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -49,7 +58,18 @@ fun PlayerPanel(
     finishedTokens: Int,
     mirrored: Boolean,
     onRoll: () -> Unit,
+    turnSerial: Int = 0,
+    onTimeout: () -> Unit = {},
 ) {
+    // Turn timer: a ring that drains around the avatar. Runs out -> the game plays for you.
+    val timer = remember { Animatable(1f) }
+    LaunchedEffect(turnSerial, isTurn) {
+        timer.snapTo(1f)
+        if (isTurn) {
+            timer.animateTo(0f, tween(TURN_SECONDS * 1000, easing = LinearEasing))
+            if (!player.isBot) onTimeout()
+        }
+    }
     val tone = Palette.of(player.color)
     val pulse by rememberInfiniteTransition(label = "panel").animateFloat(
         1f, 1.1f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "p",
@@ -58,6 +78,20 @@ fun PlayerPanel(
     val avatar: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center) {
+                if (isTurn) {
+                    val left = timer.value
+                    val ringColor = lerp(Palette.red.base, Palette.green.light, left.coerceIn(0f, 1f))
+                    Canvas(Modifier.size(66.dp)) {
+                        drawCircle(Color.Black.copy(alpha = 0.35f), style = Stroke(5.dp.toPx()))
+                        drawArc(
+                            ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * left,
+                            useCenter = false,
+                            style = Stroke(5.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
+                }
                 Box(
                     Modifier
                         .size(54.dp)
@@ -97,13 +131,21 @@ fun PlayerPanel(
         Box(
             Modifier
                 .scale(if (canRoll && !rolling) pulse else 1f)
+                .then(
+                    if (isTurn) Modifier.shadow(14.dp, RoundedCornerShape(14.dp), ambientColor = tone.base, spotColor = tone.light)
+                    else Modifier
+                )
                 .size(62.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(
                     if (isTurn) Brush.verticalGradient(listOf(tone.light, tone.dark))
                     else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f)))
                 )
-                .border(2.dp, if (isTurn) Palette.gold else Color.White.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                .border(
+                    if (isTurn && diceFace == 6 && !rolling) 4.dp else 2.dp,
+                    if (isTurn) Palette.gold else Color.White.copy(alpha = 0.15f),
+                    RoundedCornerShape(14.dp),
+                )
                 .clickable(
                     enabled = canRoll,
                     interactionSource = remember { MutableInteractionSource() },
@@ -116,7 +158,24 @@ fun PlayerPanel(
         }
     }
 
+    val bounce by rememberInfiniteTransition(label = "hint").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "b",
+    )
+    val diceWithHint: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            diceBox()
+            Text(
+                "TAP",
+                color = Palette.gold.copy(alpha = if (canRoll && !rolling) 1f else 0f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp,
+                modifier = Modifier.padding(top = 4.dp).graphicsLayer { translationY = -bounce * 6f },
+            )
+        }
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (mirrored) { diceBox(); avatar() } else { avatar(); diceBox() }
+        if (mirrored) { diceWithHint(); avatar() } else { avatar(); diceWithHint() }
     }
 }

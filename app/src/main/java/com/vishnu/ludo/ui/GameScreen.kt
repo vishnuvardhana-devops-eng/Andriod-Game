@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vishnu.ludo.game.BoardGeometry
 import com.vishnu.ludo.game.GameState
 import com.vishnu.ludo.game.Phase
 import com.vishnu.ludo.game.PlayerColor
@@ -47,7 +48,8 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
     var confirmQuit by remember { mutableStateOf(false) }
     BackHandler { if (state.phase == Phase.GAME_OVER) vm.quit() else confirmQuit = true }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Palette.bgTop, Palette.bgBottom)))) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedBackground(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -63,7 +65,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
                 RoundIcon(if (soundOn) "🔊" else "🔇", onToggleSound)
             }
             Spacer(Modifier.weight(1f))
-            SeatRow(vm, state, PlayerColor.RED, PlayerColor.GREEN)
+            SeatRow(vm, state, BoardGeometry.colorAtCorner(0, vm.viewTurns), BoardGeometry.colorAtCorner(1, vm.viewTurns))
             Spacer(Modifier.height(10.dp))
             LudoBoard(
                 state = state,
@@ -71,13 +73,17 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
                 movingToken = vm.movingToken,
                 onTokenTap = vm::onTokenTapped,
                 modifier = Modifier.fillMaxWidth(),
+                effects = vm.effects,
+                turns = vm.viewTurns,
             )
             Spacer(Modifier.height(10.dp))
-            SeatRow(vm, state, PlayerColor.BLUE, PlayerColor.YELLOW)
+            SeatRow(vm, state, BoardGeometry.colorAtCorner(3, vm.viewTurns), BoardGeometry.colorAtCorner(2, vm.viewTurns))
             Spacer(Modifier.height(12.dp))
             StatusPill(state)
             Spacer(Modifier.weight(1f))
         }
+
+        BannerPop(vm.banner, Modifier.fillMaxSize())
 
         if (state.phase == Phase.GAME_OVER) {
             WinnerOverlay(state, onPlayAgain = vm::restart, onHome = vm::quit)
@@ -122,6 +128,8 @@ private fun Seat(vm: GameViewModel, state: GameState, color: PlayerColor, mirror
         finishedTokens = state.tokensOf(color).count { it.isFinished },
         mirrored = mirrored,
         onRoll = { vm.onDiceTapped(color) },
+        turnSerial = vm.turnSerial,
+        onTimeout = { vm.autoPlay(vm.turnSerial) },
     )
 }
 

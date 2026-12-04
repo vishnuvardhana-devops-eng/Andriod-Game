@@ -51,7 +51,8 @@ fun MenuScreen(soundOn: Boolean, onToggleSound: () -> Unit, onStart: (GameMode, 
     var count by remember { mutableIntStateOf(4) }
     var myColor by remember { mutableStateOf(PlayerColor.RED) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Palette.bgTop, Palette.bgBottom)))) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedBackground(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -80,7 +81,7 @@ fun MenuScreen(soundOn: Boolean, onToggleSound: () -> Unit, onStart: (GameMode, 
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text("v0.1 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
+            Text("v0.2 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
         }
     }
 }
@@ -117,20 +118,7 @@ fun buildPlayers(mode: GameMode, count: Int, myColor: PlayerColor): List<Player>
 private fun Logo() {
     val wobble by rememberInfiniteTransition(label = "logo").animateFloat(-6f, 6f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "w")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(92.dp).rotate(45f + wobble * 0.3f)) {
-            val tones = listOf(Palette.red, Palette.green, Palette.blue, Palette.yellow)
-            Column {
-                for (r in 0..1) Row {
-                    for (c in 0..1) Box(
-                        Modifier
-                            .padding(3.dp)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.linearGradient(listOf(tones[r * 2 + c].light, tones[r * 2 + c].dark)))
-                    )
-                }
-            }
-        }
+        LogoArt(wobble)
         Spacer(Modifier.height(24.dp))
         Row {
             val letters = listOf("L" to Palette.red, "U" to Palette.green, "D" to Palette.yellow, "O" to Palette.blue)
@@ -160,6 +148,36 @@ private fun Logo() {
     }
 }
 
+/** Hero art: a big tilted dice surrounded by the four coloured pawns. */
+@Composable
+private fun LogoArt(wobble: Float) {
+    val float by rememberInfiniteTransition(label = "float").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "f",
+    )
+    Box(Modifier.size(260.dp, 150.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(260.dp, 150.dp)) {
+            val u = size.height / 3.2f
+            val tones = listOf(Palette.red, Palette.green, Palette.yellow, Palette.blue)
+            val xs = listOf(0.06f, 0.24f, 0.76f, 0.94f)
+            tones.forEachIndexed { i, tone ->
+                val bob = (if (i % 2 == 0) float else 1 - float) * u * 0.25f
+                drawPawn(
+                    Offset(size.width * xs[i], size.height * (if (i == 1 || i == 2) 0.7f else 0.92f)),
+                    u, tone, scale = if (i == 1 || i == 2) 1.0f else 1.25f, lift = bob,
+                )
+            }
+        }
+        Dice(
+            face = 6,
+            rolling = false,
+            modifier = Modifier
+                .size(84.dp)
+                .rotate(-14f + wobble)
+                .padding(bottom = (float * 10).dp),
+        )
+    }
+}
+
 @Composable
 private fun MenuButton(label: String, icon: String, tone: Tone, onClick: () -> Unit) {
     Box(
@@ -171,6 +189,7 @@ private fun MenuButton(label: String, icon: String, tone: Tone, onClick: () -> U
             .padding(bottom = 6.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(tone.light, tone.base)))
+            .shine()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -193,6 +212,7 @@ fun GoldButton(label: String, onClick: () -> Unit) {
             .padding(bottom = 5.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)))
+            .shine()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Palette.ink, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }

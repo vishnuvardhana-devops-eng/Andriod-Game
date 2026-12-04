@@ -7,6 +7,21 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Home](docs/screenshots/menu.png) | ![Game](docs/screenshots/game_mid.png) | ![Winner](docs/screenshots/game_over.png) |
 
+## What's new in v0.2
+
+- **You always sit bottom-left**, like Ludo King. The board rotates to your colour.
+- **Richer graphics**:
+  - gold board frame and glossy yards
+  - animated light-ray background with drifting dice
+  - pawns hop along an arc
+  - particle bursts for captures and pawns reaching home
+  - **SIX! / CAPTURED! / HOME!** pop-ups
+  - shine on buttons
+  - a new menu illustration
+- **Turn timer ring** around your avatar. If it runs out after 20 s, the game plays the best move for you.
+- **Lighter app**: the minified release APK is **under 1 MB** (the debug build was 9.6 MB).
+- **Docker build + GitHub Actions deploy** (see below).
+
 ## Features (v0.1)
 
 - **Classic 15×15 board**: coloured yards, star safe squares, home paths with entry arrows, centre triangles.
@@ -38,6 +53,7 @@ app/src/main/java/com/vishnu/ludo/
 │   ├── Board.kt          # Board artwork + animated pawns + tap handling
 │   ├── Pawn.kt           # Pawn & star drawing
 │   ├── Dice.kt, PlayerPanel.kt, GameScreen.kt, MenuScreen.kt, Confetti.kt
+│   ├── Effects.kt        # Animated background, particle bursts, pop-ups, button shine
 │   ├── SoundFx.kt        # Procedural sound effects + vibration
 │   └── Palette.kt        # Colours
 └── MainActivity.kt
@@ -53,14 +69,46 @@ From the command line:
 ```bash
 ./gradlew :app:testDebugUnitTest   # rules + bot tests
 ./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease     # minified (<1 MB) APK in app/build/outputs/apk/release/
 ```
 
-Every push to `main` also builds the APK on GitHub Actions. You can download it from the run's **Artifacts**.
+## Docker
+
+The `Dockerfile` builds everything in a container. You need no Android Studio or SDK on your machine.
+
+| Stage | What it is | Size |
+|---|---|---|
+| `builder` | JDK 17 + Android SDK. Runs unit tests and builds the minified release APK | (build only) |
+| `apk` | Scratch image containing just `ludo-masti.apk` | ~1 MB |
+| default | BusyBox web server with a download page for the APK | ~4 MB |
+
+```bash
+docker build -t ludo-masti .
+docker run --rm -p 8080:8080 ludo-masti      # open http://<your-ip>:8080 on your phone and tap Download
+
+# or only extract the APK
+docker build --target apk --output type=local,dest=out .
+```
+
+### Deploy (GitHub Actions → GitHub Container Registry)
+
+Every push to `main` runs `.github/workflows/docker.yml`. It does three things:
+
+1. Builds the image. The APK, with its tests, is built inside Docker.
+2. Pushes the image to **`ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest`** (plus a `sha-xxxxxxx` tag). Tags named `v*` are pushed too.
+3. Uploads `ludo-masti.apk` as a workflow artifact.
+
+Run the published image anywhere:
+
+```bash
+docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
+```
+
+> The first time, GHCR makes the package **private**. To pull it without logging in, open GitHub → your profile → **Packages** → `andriod-game` → *Package settings* → change visibility to **Public**.
 
 ## Roadmap
 
 - [ ] Online multiplayer (Firebase / WebSocket server). The `game/` package is already platform-free so it can run on a server.
-- [ ] Turn timer ring around the avatar + auto-play on timeout
 - [ ] Quick mode, Arrow mode, team mode (2v2)
 - [ ] Recorded sound effects & background music
 - [ ] Coins, rewards, daily spin, profiles & custom avatars

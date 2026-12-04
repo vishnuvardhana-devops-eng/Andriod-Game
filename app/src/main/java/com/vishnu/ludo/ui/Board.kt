@@ -13,7 +13,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import com.vishnu.ludo.game.BoardGeometry
 import com.vishnu.ludo.game.BoardGeometry.GRID
@@ -47,7 +51,18 @@ fun LudoBoard(
     movingToken: Token?,
     onTokenTap: (Token) -> Unit,
     modifier: Modifier = Modifier,
+    effects: List<BoardEffect> = emptyList(),
+    turns: Int = 0,
 ) {
+    // Each square hop follows a small arc.
+    val hop = remember { Animatable(0f) }
+    LaunchedEffect(movingToken) {
+        if (movingToken != null) {
+            hop.snapTo(0f)
+            hop.animateTo(1f, tween(140))
+        }
+    }
+
     // Fan out tokens that share a square so every one stays visible and tappable.
     val groups = state.tokens.filter { !it.inYard }.groupBy { BoardGeometry.squareKey(it) }
     val targets = state.tokens.map { t ->
@@ -62,7 +77,8 @@ fun LudoBoard(
             k == 3 -> listOf(-spread to 0.08f, spread to 0.08f, 0f to -0.12f)[idx]
             else -> listOf(-spread to -0.1f, spread to -0.1f, -spread to 0.12f, spread to 0.12f)[idx % 4]
         }
-        Offset(cx + ox, cy + oy) to (if (k > 1) 0.9f else 1.28f)
+        val (rx, ry) = BoardGeometry.rotate(cx, cy, turns)
+        Offset(rx + ox, ry + oy) to (if (k > 1) 0.9f else 1.28f)
     }
 
     // Each token glides to its target; hops use a quick tween, captured tokens slide home with a spring.
@@ -93,7 +109,7 @@ fun LudoBoard(
             .aspectRatio(1f)
             .drawWithCache {
                 val u = size.width / (GRID + FRAME * 2)
-                onDrawBehind { drawBoard(u, Offset(FRAME * u, FRAME * u)) }
+                onDrawBehind { drawBoard(u, Offset(FRAME * u, FRAME * u), turns) }
             }
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
@@ -141,27 +157,44 @@ fun LudoBoard(
                 val isMovable = movable.any { it.sameAs(t) }
                 val isMoving = movingToken?.sameAs(t) == true
                 val lift = when {
-                    isMoving -> 0.25f * u
+                    isMoving -> (0.08f + sin(hop.value * PI.toFloat()) * 0.45f) * u
                     isMovable -> abs(sin(phase * PI.toFloat())) * 0.18f * u
                     else -> 0f
                 }
                 drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift)
             }
         }
+        val shown = effects.map { e ->
+            val (x, y) = BoardGeometry.rotate(e.x, e.y, turns)
+            e.copy(x = x, y = y)
+        }
+        BurstLayer(shown, FRAME, GRID, Modifier.fillMaxSize())
     }
 }
 
 /** Static board artwork. Cached by drawWithCache, so it is only rebuilt when the size changes. */
-private fun DrawScope.drawBoard(u: Float, o: Offset) {
+private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int) {
     val full = size.width
     // Frame with a soft drop shadow.
     drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(0f, u * 0.12f), size = Size(full, full), cornerRadius = CornerRadius(u * 0.6f))
     drawRoundRect(
-        Brush.linearGradient(listOf(Color(0xFF3B2C8F), Palette.boardFrame)),
+        Brush.linearGradient(listOf(Color(0xFFFFE9A3), Palette.gold, Palette.goldDark, Palette.gold, Color(0xFFFFE9A3)), start = Offset.Zero, end = Offset(full, full)),
         size = Size(full, full),
         cornerRadius = CornerRadius(u * 0.6f),
     )
+    drawRoundRect(
+        Color(0xFF7A4A00).copy(alpha = 0.6f),
+        topLeft = Offset(u * 0.12f, u * 0.12f),
+        size = Size(full - u * 0.24f, full - u * 0.24f),
+        cornerRadius = CornerRadius(u * 0.45f),
+        style = Stroke(u * 0.05f),
+    )
     drawRect(Color.White, topLeft = o, size = Size(GRID * u, GRID * u))
+    rotate(90f * turns, pivot = Offset(full / 2, full / 2)) { drawGrid(u, o) }
+}
+
+/** Yards, track, home paths and centre, drawn in Red-top-left orientation (the caller rotates it). */
+private fun DrawScope.drawGrid(u: Float, o: Offset) {
 
     fun cell(c: Int, r: Int) = Offset(o.x + c * u, o.y + r * u)
     val line = Palette.boardLine
@@ -177,6 +210,15 @@ private fun DrawScope.drawBoard(u: Float, o: Offset) {
             topLeft = tl,
             size = Size(6 * u, 6 * u),
         )
+        // Glossy diagonal sheen across the yard.
+        val sheen = Path().apply {
+            moveTo(tl.x, tl.y); lineTo(tl.x + 6 * u, tl.y); lineTo(tl.x, tl.y + 6 * u); close()
+        }
+        drawPath(sheen, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), start = tl, end = tl + Offset(3 * u, 3 * u)))
+        // Decorative studs in the yard corners.
+        listOf(0.38f to 0.38f, 5.62f to 0.38f, 0.38f to 5.62f, 5.62f to 5.62f).forEach { (dx, dy) ->
+            drawCircle(Color.White.copy(alpha = 0.55f), radius = 0.12f * u, center = tl + Offset(dx * u, dy * u))
+        }
         // Inner white court with a subtle shadow.
         val inner = tl + Offset(0.75f * u, 0.75f * u)
         drawRoundRect(Color.Black.copy(alpha = 0.18f), topLeft = inner + Offset(0f, 0.08f * u), size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))

@@ -105,4 +105,16 @@ class LudoEngineTest {
         }
         assertEquals(3, s.winners.size)
     }
+
+    @Test fun everyColourCanBeRotatedToBottomLeft() {
+        for (c in PlayerColor.entries) {
+            val turns = BoardGeometry.turnsToBottomLeft(c)
+            assertEquals(c, BoardGeometry.colorAtCorner(3, turns))
+            // The yard's centre must land in the bottom-left quadrant after rotation.
+            val o = BoardGeometry.YARD_ORIGIN.getValue(c)
+            val (x, y) = BoardGeometry.rotate(o.col + 3f, o.row + 3f, turns)
+            assertEquals(3f, x, 0.001f)
+            assertEquals(12f, y, 0.001f)
+        }
+    }
 }

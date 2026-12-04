@@ -1,0 +1,9 @@
+.git
+.github
+.gradle
+.idea
+**/build
+local.properties
+docs
+*.apk
+*.md

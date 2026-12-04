@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1.7
+#
+# Ludo Masti – Docker build
+#
+#   Stage 1  "builder"  : JDK 17 + Android SDK, runs unit tests and builds the minified release APK.
+#   Stage 2  "apk"      : scratch image holding only the APK (use with `docker build --output`).
+#   Stage 3  (default)  : tiny BusyBox web server (~5 MB) that serves a download page for the APK.
+#
+# Build & run locally:
+#   docker build -t ludo-masti .
+#   docker run --rm -p 8080:8080 ludo-masti        # open http://localhost:8080 on your phone
+#
+# Just extract the APK:
+#   docker build --target apk --output type=local,dest=out .
+
+############################ 1. builder ############################
+FROM eclipse-temurin:17-jdk-jammy AS builder
+
+ARG CMDLINE_TOOLS_VERSION=11076708
+ENV ANDROID_HOME=/opt/android-sdk \
+    GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
+ENV PATH="${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin"
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
+ && curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip \
+ && unzip -q /tmp/tools.zip -d ${ANDROID_HOME}/cmdline-tools \
+ && mv ${ANDROID_HOME}/cmdline-tools/cmdline-tools ${ANDROID_HOME}/cmdline-tools/latest \
+ && rm /tmp/tools.zip \
+ && yes | sdkmanager --licenses > /dev/null \
+ && sdkmanager "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0" "platform-tools" > /dev/null
+
+WORKDIR /src
+
+# Gradle wrapper + build scripts first so dependency downloads are cached between code changes.
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle ./gradle
+RUN chmod +x gradlew && ./gradlew --version
+
+COPY app ./app
+RUN --mount=type=cache,target=/root/.gradle/caches \
+    ./gradlew :app:testDebugUnitTest :app:assembleRelease \
+ && mkdir -p /out \
+ && cp app/build/outputs/apk/release/app-release.apk /out/ludo-masti.apk
+
+############################ 2. apk only ############################
+FROM scratch AS apk
+COPY --from=builder /out/ludo-masti.apk /ludo-masti.apk
+
+############################ 3. download server ############################
+FROM busybox:1.36-musl AS server
+LABEL org.opencontainers.image.title="Ludo Masti" \
+      org.opencontainers.image.description="Ludo Masti Android game – serves the APK for download"
+RUN adduser -D -H -u 10001 web
+COPY docker/index.html /www/index.html
+COPY --from=builder /out/ludo-masti.apk /www/ludo-masti.apk
+USER web
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+CMD ["httpd", "-f", "-v", "-p", "8080", "-h", "/www"]

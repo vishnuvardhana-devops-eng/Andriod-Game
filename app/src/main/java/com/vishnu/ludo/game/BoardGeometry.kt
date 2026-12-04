@@ -86,4 +86,25 @@ object BoardGeometry {
     }
 
     private fun Cell.center() = (col + 0.5f) to (row + 0.5f)
+
+    /**
+     * Number of clockwise quarter turns that bring [color]'s yard to the bottom-left of the screen.
+     * Yards sit clockwise as TL=Red, TR=Green, BR=Yellow, BL=Blue.
+     */
+    fun turnsToBottomLeft(color: PlayerColor): Int = (3 - color.ordinal + 4) % 4
+
+    /** Rotates a grid point clockwise by [turns] quarter turns around the board centre. */
+    fun rotate(x: Float, y: Float, turns: Int): Pair<Float, Float> {
+        var px = x
+        var py = y
+        repeat(((turns % 4) + 4) % 4) {
+            val nx = GRID - py
+            py = px
+            px = nx
+        }
+        return px to py
+    }
+
+    /** The colour whose yard appears in screen corner [corner] (0=TL, 1=TR, 2=BR, 3=BL) after [turns]. */
+    fun colorAtCorner(corner: Int, turns: Int): PlayerColor = PlayerColor.entries[((corner - turns) % 4 + 4) % 4]
 }
