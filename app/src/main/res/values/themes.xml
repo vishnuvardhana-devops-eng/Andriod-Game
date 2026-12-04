@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.LudoMasti" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#FF1A1440</item>
+        <item name="android:navigationBarColor">#FF1A1440</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+</resources>

@@ -1,0 +1,260 @@
+package com.vishnu.ludo.ui
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import com.vishnu.ludo.game.BoardGeometry
+import com.vishnu.ludo.game.BoardGeometry.GRID
+import com.vishnu.ludo.game.GameState
+import com.vishnu.ludo.game.LudoEngine
+import com.vishnu.ludo.game.PlayerColor
+import com.vishnu.ludo.game.Token
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/** Inset (in cells) between the board edge and the playing grid, leaving room for the frame. */
+private const val FRAME = 0.28f
+
+@Composable
+fun LudoBoard(
+    state: GameState,
+    movable: List<Token>,
+    movingToken: Token?,
+    onTokenTap: (Token) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Fan out tokens that share a square so every one stays visible and tappable.
+    val groups = state.tokens.filter { !it.inYard }.groupBy { BoardGeometry.squareKey(it) }
+    val targets = state.tokens.map { t ->
+        val (cx, cy) = BoardGeometry.tokenCenter(t)
+        val group = groups[BoardGeometry.squareKey(t)].orEmpty()
+        val k = group.size
+        val idx = group.indexOfFirst { it.sameAs(t) }
+        val spread = 0.2f
+        val (ox, oy) = when {
+            k <= 1 -> 0f to 0f
+            k == 2 -> (if (idx == 0) -spread else spread) to 0f
+            k == 3 -> listOf(-spread to 0.08f, spread to 0.08f, 0f to -0.12f)[idx]
+            else -> listOf(-spread to -0.1f, spread to -0.1f, -spread to 0.12f, spread to 0.12f)[idx % 4]
+        }
+        Offset(cx + ox, cy + oy) to (if (k > 1) 0.9f else 1.28f)
+    }
+
+    // Each token glides to its target; hops use a quick tween, captured tokens slide home with a spring.
+    val animated = state.tokens.mapIndexed { i, t ->
+        val isMoving = movingToken?.sameAs(t) == true
+        val pos by animateOffsetAsState(
+            targetValue = targets[i].first,
+            animationSpec = if (isMoving) tween(130) else spring(dampingRatio = 0.75f, stiffness = 220f),
+            label = "token-${t.color}-${t.id}",
+        )
+        pos
+    }
+
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val phase by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase",
+    )
+
+    val latestMovable by rememberUpdatedState(movable)
+    val latestPositions by rememberUpdatedState(animated)
+    val latestTokens by rememberUpdatedState(state.tokens)
+
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .drawWithCache {
+                val u = size.width / (GRID + FRAME * 2)
+                onDrawBehind { drawBoard(u, Offset(FRAME * u, FRAME * u)) }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val u = size.width / (GRID + FRAME * 2)
+                    val gx = tap.x / u - FRAME
+                    val gy = tap.y / u - FRAME
+                    val hit = latestMovable.minByOrNull { m ->
+                        val i = latestTokens.indexOfFirst { it.sameAs(m) }
+                        val p = latestPositions[i]
+                        // The pawn's head is drawn above its square, so accept taps slightly higher too.
+                        abs(p.x - gx) + abs(p.y - 0.2f - gy)
+                    }
+                    if (hit != null) {
+                        val p = latestPositions[latestTokens.indexOfFirst { it.sameAs(hit) }]
+                        if (abs(p.x - gx) < 0.9f && abs(p.y - 0.2f - gy) < 1.0f) onTokenTap(hit)
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val u = size.width / (GRID + FRAME * 2)
+            val origin = Offset(FRAME * u, FRAME * u)
+            fun px(p: Offset) = Offset(origin.x + p.x * u, origin.y + p.y * u)
+
+            // Pulsing rings under pawns the player can move.
+            movable.forEach { m ->
+                val i = state.tokens.indexOfFirst { it.sameAs(m) }
+                val c = px(animated[i]) + Offset(0f, 0.28f * u)
+                val grow = 0.35f + phase * 0.35f
+                drawOval(
+                    color = Color.White.copy(alpha = 0.9f * (1f - phase)),
+                    topLeft = Offset(c.x - grow * u, c.y - grow * u * 0.45f),
+                    size = Size(grow * 2 * u, grow * u * 0.9f),
+                    style = Stroke(width = 0.07f * u),
+                )
+            }
+
+            // Draw back-to-front so lower pawns overlap higher ones; the moving pawn is always on top.
+            val order = state.tokens.indices.sortedWith(
+                compareBy<Int> { movingToken?.sameAs(state.tokens[it]) == true }.thenBy { animated[it].y }
+            )
+            for (i in order) {
+                val t = state.tokens[i]
+                val base = px(animated[i]) + Offset(0f, 0.38f * u * targets[i].second)
+                val isMovable = movable.any { it.sameAs(t) }
+                val isMoving = movingToken?.sameAs(t) == true
+                val lift = when {
+                    isMoving -> 0.25f * u
+                    isMovable -> abs(sin(phase * PI.toFloat())) * 0.18f * u
+                    else -> 0f
+                }
+                drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift)
+            }
+        }
+    }
+}
+
+/** Static board artwork. Cached by drawWithCache, so it is only rebuilt when the size changes. */
+private fun DrawScope.drawBoard(u: Float, o: Offset) {
+    val full = size.width
+    // Frame with a soft drop shadow.
+    drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(0f, u * 0.12f), size = Size(full, full), cornerRadius = CornerRadius(u * 0.6f))
+    drawRoundRect(
+        Brush.linearGradient(listOf(Color(0xFF3B2C8F), Palette.boardFrame)),
+        size = Size(full, full),
+        cornerRadius = CornerRadius(u * 0.6f),
+    )
+    drawRect(Color.White, topLeft = o, size = Size(GRID * u, GRID * u))
+
+    fun cell(c: Int, r: Int) = Offset(o.x + c * u, o.y + r * u)
+    val line = Palette.boardLine
+    val lineW = u * 0.035f
+
+    // Yards.
+    for (color in PlayerColor.entries) {
+        val tone = Palette.of(color)
+        val yo = BoardGeometry.YARD_ORIGIN.getValue(color)
+        val tl = cell(yo.col, yo.row)
+        drawRect(
+            Brush.linearGradient(listOf(tone.light, tone.base, tone.dark), start = tl, end = tl + Offset(6 * u, 6 * u)),
+            topLeft = tl,
+            size = Size(6 * u, 6 * u),
+        )
+        // Inner white court with a subtle shadow.
+        val inner = tl + Offset(0.75f * u, 0.75f * u)
+        drawRoundRect(Color.Black.copy(alpha = 0.18f), topLeft = inner + Offset(0f, 0.08f * u), size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))
+        drawRoundRect(Color.White, topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))
+        // Four pockets where pawns wait.
+        for ((dx, dy) in BoardGeometry.YARD_SPOTS) {
+            val c = tl + Offset(dx * u, dy * u)
+            drawCircle(tone.dark, radius = 0.66f * u, center = c + Offset(0f, 0.05f * u))
+            drawCircle(
+                Brush.radialGradient(listOf(tone.base, tone.light), center = c - Offset(0.15f * u, 0.15f * u), radius = 0.8f * u),
+                radius = 0.62f * u,
+                center = c,
+            )
+            drawCircle(Color.Black.copy(alpha = 0.12f), radius = 0.62f * u, center = c, style = Stroke(0.05f * u))
+        }
+        drawRect(tone.dark, topLeft = tl, size = Size(6 * u, 6 * u), style = Stroke(lineW))
+    }
+
+    // Track squares.
+    BoardGeometry.TRACK.forEachIndexed { g, c ->
+        val tl = cell(c.col, c.row)
+        val startOwner = PlayerColor.entries.firstOrNull { it.startIndex == g }
+        if (startOwner != null) drawRect(Palette.of(startOwner).base, topLeft = tl, size = Size(u, u))
+        drawRect(line, topLeft = tl, size = Size(u, u), style = Stroke(lineW))
+        val center = tl + Offset(u / 2, u / 2)
+        if (LudoEngine.isSafe(g)) {
+            val star = starPath(center, 0.36f * u)
+            if (startOwner != null) {
+                drawPath(star, Color.White.copy(alpha = 0.9f))
+            } else {
+                drawPath(star, Color(0xFFDAD6E6))
+                drawPath(star, Color(0xFF8E88A8), style = Stroke(0.05f * u))
+            }
+        }
+    }
+
+    // Coloured home paths and the arrow that marks each entrance.
+    for (color in PlayerColor.entries) {
+        val tone = Palette.of(color)
+        BoardGeometry.HOME_PATH.getValue(color).forEach { c ->
+            val tl = cell(c.col, c.row)
+            drawRect(Brush.linearGradient(listOf(tone.light, tone.base), start = tl, end = tl + Offset(u, u)), topLeft = tl, size = Size(u, u))
+            drawRect(line, topLeft = tl, size = Size(u, u), style = Stroke(lineW))
+        }
+        val entry = BoardGeometry.TRACK[LudoEngine.globalIndex(color, 50)!!]
+        val first = BoardGeometry.HOME_PATH.getValue(color).first()
+        val dir = Offset((first.col - entry.col).toFloat(), (first.row - entry.row).toFloat())
+        val c = cell(entry.col, entry.row) + Offset(u / 2, u / 2)
+        val perp = Offset(-dir.y, dir.x)
+        val arrow = Path().apply {
+            val tip = c + dir * (0.32f * u)
+            val back = c - dir * (0.28f * u)
+            moveTo(tip.x, tip.y)
+            lineTo(back.x + perp.x * 0.28f * u, back.y + perp.y * 0.28f * u)
+            lineTo(back.x - perp.x * 0.28f * u, back.y - perp.y * 0.28f * u)
+            close()
+        }
+        drawPath(arrow, tone.base)
+    }
+
+    // Centre: four triangles meeting in the middle.
+    val m = cell(6, 6)
+    val tl = m
+    val tr = m + Offset(3 * u, 0f)
+    val br = m + Offset(3 * u, 3 * u)
+    val bl = m + Offset(0f, 3 * u)
+    val mid = m + Offset(1.5f * u, 1.5f * u)
+    fun tri(a: Offset, b: Offset, tone: Tone) {
+        val p = Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(mid.x, mid.y); close() }
+        drawPath(p, Brush.linearGradient(listOf(tone.light, tone.base, tone.dark), start = (a + b) / 2f, end = mid))
+        drawPath(p, Color.White.copy(alpha = 0.7f), style = Stroke(lineW * 1.4f))
+    }
+    tri(tl, bl, Palette.red)
+    tri(tl, tr, Palette.green)
+    tri(tr, br, Palette.yellow)
+    tri(bl, br, Palette.blue)
+    drawCircle(Color.White.copy(alpha = 0.85f), radius = 0.32f * u, center = mid)
+    drawPath(starPath(mid, 0.22f * u), Palette.gold)
+
+    drawRect(Palette.boardFrame.copy(alpha = 0.6f), topLeft = o, size = Size(GRID * u, GRID * u), style = Stroke(lineW * 2))
+}
