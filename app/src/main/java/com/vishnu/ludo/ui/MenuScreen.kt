@@ -1,13 +1,25 @@
 package com.vishnu.ludo.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,75 +31,111 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vishnu.ludo.game.Player
 import com.vishnu.ludo.game.PlayerColor
+import com.vishnu.ludo.game.Ruleset
+import kotlinx.coroutines.delay
 
 private val BOT_NAMES = listOf("Aarav", "Diya", "Kabir")
 
 @Composable
-fun MenuScreen(soundOn: Boolean, onToggleSound: () -> Unit, onStart: (GameMode, List<Player>) -> Unit) {
-    var mode by remember { mutableStateOf<GameMode?>(null) }
-    var count by remember { mutableIntStateOf(4) }
-    var myColor by remember { mutableStateOf(PlayerColor.RED) }
+fun MenuScreen(
+    profile: ProfileStore?,
+    soundOn: Boolean,
+    onToggleSound: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onStart: (GameMode, List<Player>, Ruleset) -> Unit,
+) {
+    var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
+    var count by rememberSaveable { mutableIntStateOf(4) }
+    var myColor by rememberSaveable { mutableStateOf(PlayerColor.RED) }
+    var ruleset by rememberSaveable { mutableStateOf(Ruleset.CLASSIC) }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedBackground(Modifier.fillMaxSize())
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (profile != null) ProfileChip(profile, onOpenProfile)
+                Spacer(Modifier.weight(1f))
                 RoundIcon(if (soundOn) "🔊" else "🔇", onToggleSound)
             }
-            Spacer(Modifier.weight(0.6f))
-            Logo()
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.5f))
+            Hero()
+            Spacer(Modifier.weight(0.7f))
 
-            val m = mode
-            if (m == null) {
-                MenuButton("PLAY VS COMPUTER", "🤖", Palette.green) { mode = GameMode.VS_COMPUTER; count = 4 }
-                Spacer(Modifier.height(16.dp))
-                MenuButton("PASS & PLAY", "👥", Palette.blue) { mode = GameMode.PASS_AND_PLAY; count = 4 }
-            } else {
-                Setup(
-                    mode = m,
-                    count = count,
-                    onCount = { count = it },
-                    myColor = myColor,
-                    onColor = { myColor = it },
-                    onBack = { mode = null },
-                    onStart = { onStart(m, buildPlayers(m, count, myColor)) },
-                )
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = {
+                    (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut())
+                },
+                label = "menu",
+            ) { m ->
+                if (m == null) {
+                    Column {
+                        EntranceSlide(0) { MenuButton("PLAY VS COMPUTER", "🤖", Palette.green) { mode = GameMode.VS_COMPUTER } }
+                        Spacer(Modifier.height(14.dp))
+                        EntranceSlide(1) { MenuButton("PASS & PLAY", "👥", Palette.blue) { mode = GameMode.PASS_AND_PLAY } }
+                        Spacer(Modifier.height(14.dp))
+                        EntranceSlide(2) { MenuButton("MY PROFILE", "🏆", Palette.red, onOpenProfile) }
+                    }
+                } else {
+                    Setup(
+                        mode = m,
+                        count = count,
+                        onCount = { count = it },
+                        myColor = myColor,
+                        onColor = { myColor = it },
+                        ruleset = ruleset,
+                        onRuleset = { ruleset = it },
+                        onBack = { mode = null },
+                        onStart = {
+                            onStart(m, buildPlayers(m, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
+                        },
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
-            Text("v0.2 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
+            Text("v1.0 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
         }
     }
 }
 
 /** Seats in clockwise order. Two-player games use opposite corners, like the classic board. */
-fun buildPlayers(mode: GameMode, count: Int, myColor: PlayerColor): List<Player> {
+fun buildPlayers(
+    mode: GameMode,
+    count: Int,
+    myColor: PlayerColor,
+    myName: String = "You",
+    myAvatar: String = AVATARS.first(),
+): List<Player> {
     val all = PlayerColor.entries
     val seats: List<PlayerColor> = if (mode == GameMode.VS_COMPUTER) {
         val i = all.indexOf(myColor)
@@ -105,117 +153,161 @@ fun buildPlayers(mode: GameMode, count: Int, myColor: PlayerColor): List<Player>
     }
     var bot = 0
     var human = 0
+    val pnpAvatars = listOf("🦁", "🐯", "🦊", "🐼")
     return all.filter { it in seats }.map { c ->
         if (mode == GameMode.VS_COMPUTER) {
-            if (c == myColor) Player(c, "You", isBot = false) else Player(c, BOT_NAMES[bot++], isBot = true)
+            if (c == myColor) Player(c, myName, isBot = false, avatar = myAvatar) else Player(c, BOT_NAMES[bot++], isBot = true)
         } else {
-            Player(c, "Player ${++human}", isBot = false)
+            val n = human++
+            Player(c, "Player ${n + 1}", isBot = false, avatar = pnpAvatars[n])
+        }
+    }
+}
+
+/** Slides a child up into place shortly after the screen appears, staggered by [index]. */
+@Composable
+private fun EntranceSlide(index: Int, content: @Composable () -> Unit) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(120L + index * 90L)
+        a.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow))
+    }
+    Box(Modifier.graphicsLayer { translationY = (1 - a.value) * 220f; alpha = a.value.coerceIn(0f, 1f) }) { content() }
+}
+
+@Composable
+private fun ProfileChip(profile: ProfileStore, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A)))),
+            contentAlignment = Alignment.Center,
+        ) { Text(profile.avatar, fontSize = 20.sp) }
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(profile.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("🏆 ${profile.stats.wins} wins", color = Palette.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun Logo() {
-    val wobble by rememberInfiniteTransition(label = "logo").animateFloat(-6f, 6f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "w")
+private fun Hero() {
+    val drop = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { drop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+    val float by rememberInfiniteTransition(label = "hero").animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "f",
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        LogoArt(wobble)
-        Spacer(Modifier.height(24.dp))
+        AppIcon(
+            118.dp,
+            Modifier.graphicsLayer {
+                scaleX = drop.value
+                scaleY = drop.value
+                rotationZ = (1 - drop.value) * -40f + float * 3f
+                translationY = float * 8f
+            },
+        )
+        Spacer(Modifier.height(22.dp))
         Row {
             val letters = listOf("L" to Palette.red, "U" to Palette.green, "D" to Palette.yellow, "O" to Palette.blue)
             letters.forEachIndexed { i, (ch, tone) ->
+                val l = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    delay(250L + i * 80L)
+                    l.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
+                }
                 Text(
                     ch,
-                    modifier = Modifier.rotate(if (i % 2 == 0) wobble * 0.5f else -wobble * 0.5f),
+                    modifier = Modifier.graphicsLayer {
+                        translationY = (1 - l.value) * -160f
+                        alpha = l.value.coerceIn(0f, 1f)
+                        rotationZ = if (i % 2 == 0) float * 4f else -float * 4f
+                    },
                     style = TextStyle(
                         color = tone.base,
-                        fontSize = 64.sp,
+                        fontSize = 62.sp,
                         fontWeight = FontWeight.Black,
                         shadow = Shadow(tone.dark, Offset(0f, 8f), 0f),
                     ),
                 )
             }
         }
+        val sub = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { delay(650); sub.animateTo(1f, tween(500)) }
         Text(
             "MASTI",
+            modifier = Modifier.graphicsLayer { alpha = sub.value; scaleX = 0.8f + sub.value * 0.2f; scaleY = 0.8f + sub.value * 0.2f },
             style = TextStyle(
-                color = Palette.gold,
-                fontSize = 34.sp,
+                brush = Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.gold, Palette.goldDark)),
+                fontSize = 32.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 10.sp,
-                shadow = Shadow(Palette.goldDark, Offset(0f, 5f), 0f),
+                letterSpacing = 12.sp,
+                shadow = Shadow(Color(0x88000000), Offset(0f, 5f), 4f),
             ),
-        )
-    }
-}
-
-/** Hero art: a big tilted dice surrounded by the four coloured pawns. */
-@Composable
-private fun LogoArt(wobble: Float) {
-    val float by rememberInfiniteTransition(label = "float").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "f",
-    )
-    Box(Modifier.size(260.dp, 150.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.size(260.dp, 150.dp)) {
-            val u = size.height / 3.2f
-            val tones = listOf(Palette.red, Palette.green, Palette.yellow, Palette.blue)
-            val xs = listOf(0.06f, 0.24f, 0.76f, 0.94f)
-            tones.forEachIndexed { i, tone ->
-                val bob = (if (i % 2 == 0) float else 1 - float) * u * 0.25f
-                drawPawn(
-                    Offset(size.width * xs[i], size.height * (if (i == 1 || i == 2) 0.7f else 0.92f)),
-                    u, tone, scale = if (i == 1 || i == 2) 1.0f else 1.25f, lift = bob,
-                )
-            }
-        }
-        Dice(
-            face = 6,
-            rolling = false,
-            modifier = Modifier
-                .size(84.dp)
-                .rotate(-14f + wobble)
-                .padding(bottom = (float * 10).dp),
         )
     }
 }
 
 @Composable
 private fun MenuButton(label: String, icon: String, tone: Tone, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(68.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(tone.dark)
-            .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(tone.light, tone.base)))
-            .shine()
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    PressableButton(onClick = onClick, depth = tone.dark, face = Brush.verticalGradient(listOf(tone.light, tone.base)), height = 64.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 26.sp)
+            Text(icon, fontSize = 24.sp)
             Spacer(Modifier.size(12.dp))
-            Text(label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+            Text(label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+                style = TextStyle(shadow = Shadow(tone.dark, Offset(0f, 3f), 0f)))
         }
     }
 }
 
 @Composable
 fun GoldButton(label: String, onClick: () -> Unit) {
+    PressableButton(
+        onClick = onClick,
+        depth = Palette.goldDark,
+        face = Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)),
+        height = 60.dp,
+    ) { Text(label, color = Palette.ink, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+}
+
+/** A chunky 3D game button that physically sinks when pressed. */
+@Composable
+fun PressableButton(
+    onClick: () -> Unit,
+    depth: Color,
+    face: Brush,
+    height: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (pressed) 1f else 0f, spring(stiffness = Spring.StiffnessHigh), label = "sink")
+    val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .height(60.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Palette.goldDark)
-            .padding(bottom = 5.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)))
-            .shine()
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Palette.ink, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+            .height(height)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxSize().padding(top = 6.dp).clip(shape).background(depth))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = 6.dp)
+                .graphicsLayer { translationY = sink * 5.dp.toPx() }
+                .clip(shape)
+                .background(face)
+                .shine(),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
 @Composable
@@ -225,15 +317,17 @@ private fun Setup(
     onCount: (Int) -> Unit,
     myColor: PlayerColor,
     onColor: (PlayerColor) -> Unit,
+    ruleset: Ruleset,
+    onRuleset: (Ruleset) -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f))))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -241,15 +335,50 @@ private fun Setup(
             if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
             color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp,
         )
+        Spacer(Modifier.height(14.dp))
+
+        SectionLabel("Game mode")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Ruleset.entries.forEach { r ->
+                val selected = r == ruleset
+                val scale by animateFloatAsState(if (selected) 1f else 0.94f, spring(dampingRatio = 0.5f), label = "rs")
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (selected) Brush.verticalGradient(listOf(Color(0xFF9B6BFF), Color(0xFF6A35E8)))
+                            else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.08f)))
+                        )
+                        .border(2.dp, if (selected) Palette.gold else Color.Transparent, RoundedCornerShape(18.dp))
+                        .clickable { onRuleset(r) }
+                        .padding(vertical = 12.dp, horizontal = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(if (r == Ruleset.CLASSIC) "👑" else "⚡", fontSize = 22.sp)
+                    Text(r.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Text(
+                        r.tagline,
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 11.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
-        Text("Players", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
-        Spacer(Modifier.height(8.dp))
+        SectionLabel("Players")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (n in 2..4) {
                 val selected = n == count
+                val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(dampingRatio = 0.45f), label = "n")
                 Box(
                     Modifier
-                        .size(58.dp)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .size(56.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) Palette.gold else Color.White.copy(alpha = 0.1f))
                         .clickable { onCount(n) },
@@ -258,31 +387,43 @@ private fun Setup(
             }
         }
         if (mode == GameMode.VS_COMPUTER) {
-            Spacer(Modifier.height(18.dp))
-            Text("Your colour", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Your colour")
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (c in PlayerColor.entries) {
                     val tone = Palette.of(c)
+                    val selected = c == myColor
+                    val scale by animateFloatAsState(if (selected) 1.15f else 1f, spring(dampingRatio = 0.4f), label = "c")
                     Box(
                         Modifier
-                            .size(48.dp)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(Brush.radialGradient(listOf(tone.light, tone.base, tone.dark)))
-                            .border(if (c == myColor) 4.dp else 0.dp, Color.White, CircleShape)
+                            .border(if (selected) 4.dp else 0.dp, Color.White, CircleShape)
                             .clickable { onColor(c) },
                         contentAlignment = Alignment.Center,
-                    ) { if (c == myColor) Text("✓", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(selected, enter = scaleIn(spring(dampingRatio = 0.4f)) + fadeIn(), exit = fadeOut()) {
+                            Text("✓", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
         GoldButton("START", onStart)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             "Back",
             color = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onBack).padding(horizontal = 18.dp, vertical = 8.dp),
         )
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text.uppercase(), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+    Spacer(Modifier.height(8.dp))
 }

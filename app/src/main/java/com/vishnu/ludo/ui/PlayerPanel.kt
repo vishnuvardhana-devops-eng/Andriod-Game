@@ -31,6 +31,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +60,7 @@ fun PlayerPanel(
     rolling: Boolean,
     canRoll: Boolean,
     finishedTokens: Int,
+    pawnsToWin: Int,
     mirrored: Boolean,
     onRoll: () -> Unit,
     turnSerial: Int = 0,
@@ -100,7 +105,7 @@ fun PlayerPanel(
                         .border(3.dp, if (isTurn) Palette.gold else Color.White.copy(alpha = 0.7f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (player.isBot) "🤖" else "😎", fontSize = 26.sp)
+                    Text(player.avatar, fontSize = 26.sp)
                 }
                 if (rank != null) {
                     Box(
@@ -123,14 +128,25 @@ fun PlayerPanel(
                 modifier = Modifier.width(76.dp).padding(top = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Text("🏠 $finishedTokens/4", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+            Text("🏠 $finishedTokens/$pawnsToWin", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
         }
+    }
+
+    // Squash-and-stretch "thud" when the dice lands.
+    val land = remember { Animatable(1f) }
+    var wasRolling by remember { mutableStateOf(false) }
+    LaunchedEffect(rolling) {
+        if (wasRolling && !rolling) {
+            land.snapTo(1.3f)
+            land.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
+        }
+        wasRolling = rolling
     }
 
     val diceBox: @Composable () -> Unit = {
         Box(
             Modifier
-                .scale(if (canRoll && !rolling) pulse else 1f)
+                .scale(if (canRoll && !rolling) pulse else land.value)
                 .then(
                     if (isTurn) Modifier.shadow(14.dp, RoundedCornerShape(14.dp), ambientColor = tone.base, spotColor = tone.light)
                     else Modifier

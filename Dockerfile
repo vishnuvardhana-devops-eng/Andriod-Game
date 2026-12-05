@@ -55,7 +55,7 @@ FROM busybox:1.36-musl AS server
 LABEL org.opencontainers.image.title="Ludo Masti" \
       org.opencontainers.image.description="Ludo Masti Android game – serves the APK for download"
 RUN adduser -D -H -u 10001 web
-COPY docker/index.html /www/index.html
+COPY docker/index.html docker/icon.png /www/
 COPY --from=builder /out/ludo-masti.apk /www/ludo-masti.apk
 USER web
 EXPOSE 8080

@@ -70,15 +70,15 @@ fun LudoBoard(
         val group = groups[BoardGeometry.squareKey(t)].orEmpty()
         val k = group.size
         val idx = group.indexOfFirst { it.sameAs(t) }
-        val spread = 0.2f
+        val spread = if (k >= 3) 0.24f else 0.2f
         val (ox, oy) = when {
             k <= 1 -> 0f to 0f
             k == 2 -> (if (idx == 0) -spread else spread) to 0f
             k == 3 -> listOf(-spread to 0.08f, spread to 0.08f, 0f to -0.12f)[idx]
-            else -> listOf(-spread to -0.1f, spread to -0.1f, -spread to 0.12f, spread to 0.12f)[idx % 4]
+            else -> listOf(-spread to -0.16f, spread to -0.16f, -spread to 0.14f, spread to 0.14f)[idx % 4]
         }
         val (rx, ry) = BoardGeometry.rotate(cx, cy, turns)
-        Offset(rx + ox, ry + oy) to (if (k > 1) 0.9f else 1.28f)
+        Offset(rx + ox, ry + oy) to (when { k >= 3 -> 0.78f; k == 2 -> 0.9f; else -> 1.28f })
     }
 
     // Each token glides to its target; hops use a quick tween, captured tokens slide home with a spring.

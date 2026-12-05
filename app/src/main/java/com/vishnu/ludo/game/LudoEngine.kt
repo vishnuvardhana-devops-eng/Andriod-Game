@@ -17,13 +17,15 @@ object LudoEngine {
     /** Safe squares in global track coordinates: the four start squares and the four stars. */
     val SAFE_SQUARES: Set<Int> = PlayerColor.entries.flatMap { listOf(it.startIndex, (it.startIndex + 8) % TRACK_SIZE) }.toSet()
 
-    fun newGame(players: List<Player>): GameState {
+    fun newGame(players: List<Player>, ruleset: Ruleset = Ruleset.CLASSIC): GameState {
         require(players.size in 2..4) { "Ludo needs 2 to 4 players" }
-        val tokens = players.flatMap { p -> (0 until TOKENS_PER_PLAYER).map { Token(p.color, it) } }
+        val start = if (ruleset.startUnlocked) 0 else YARD
+        val tokens = players.flatMap { p -> (0 until TOKENS_PER_PLAYER).map { Token(p.color, it, start) } }
         return GameState(
             players = players,
             tokens = tokens,
             message = "${players[0].name}'s turn",
+            ruleset = ruleset,
         )
     }
 

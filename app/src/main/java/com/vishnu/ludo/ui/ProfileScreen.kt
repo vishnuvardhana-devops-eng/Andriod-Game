@@ -1,0 +1,297 @@
+package com.vishnu.ludo.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable
+fun ProfileScreen(profile: ProfileStore, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var confirmReset by remember { mutableStateOf(false) }
+    val stats = profile.stats
+
+    Box(Modifier.fillMaxSize()) {
+        AnimatedBackground(Modifier.fillMaxSize())
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon("←", onBack)
+                Spacer(Modifier.weight(1f))
+                Text("MY PROFILE", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.size(40.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+            BigAvatar(profile.avatar, stats.winRate)
+            Spacer(Modifier.height(14.dp))
+            NameField(profile)
+            Text(rankTitle(stats.wins), color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+
+            Spacer(Modifier.height(22.dp))
+            Card {
+                CardTitle("Choose avatar")
+                AvatarGrid(profile.avatar, profile::updateAvatar)
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Card {
+                CardTitle("Statistics · vs computer")
+                val items = listOf(
+                    Triple("🎮", "Played", stats.played.toString()),
+                    Triple("🏆", "Wins", stats.wins.toString()),
+                    Triple("📈", "Win rate", "${(stats.winRate * 100).roundToInt()}%"),
+                    Triple("🔥", "Best streak", stats.bestStreak.toString()),
+                    Triple("⚔️", "Captures", stats.captures.toString()),
+                    Triple("🏠", "Pawns home", stats.pawnsHome.toString()),
+                    Triple("⚡", "Quick wins", stats.quickWins.toString()),
+                    Triple("✨", "Current streak", stats.streak.toString()),
+                )
+                items.chunked(2).forEachIndexed { row, pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                        pair.forEachIndexed { col, (icon, label, value) ->
+                            StatTile(icon, label, value, delayMs = (row * 2 + col) * 70L, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (stats.played > 0) {
+                    Text(
+                        "Reset statistics",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { confirmReset = true }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset statistics?") },
+            text = { Text("Your wins, streaks and other stats will go back to zero. This can't be undone.") },
+            confirmButton = { TextButton(onClick = { profile.resetStats(); confirmReset = false }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+fun rankTitle(wins: Int): String = when {
+    wins >= 100 -> "👑 Ludo Legend"
+    wins >= 50 -> "💎 Grandmaster"
+    wins >= 25 -> "🥇 Master"
+    wins >= 10 -> "🥈 Pro"
+    wins >= 3 -> "🥉 Rising Star"
+    else -> "🌱 Rookie"
+}
+
+/** Avatar inside a rotating gradient halo, with a ring that fills to the player's win rate. */
+@Composable
+private fun BigAvatar(avatar: String, winRate: Float) {
+    val spin by rememberInfiniteTransition(label = "halo").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "s",
+    )
+    val ring = remember { Animatable(0f) }
+    LaunchedEffect(winRate) { ring.animateTo(winRate, tween(1200, easing = FastOutSlowInEasing)) }
+    Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            rotate(spin) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(Palette.red.base, Palette.green.base, Palette.yellow.base, Palette.blue.base, Palette.red.base)),
+                    radius = size.minDimension / 2 - 4.dp.toPx(),
+                    style = Stroke(6.dp.toPx()),
+                )
+            }
+            drawCircle(Color.Black.copy(alpha = 0.35f), radius = size.minDimension / 2 - 16.dp.toPx(), style = Stroke(6.dp.toPx()))
+            drawArc(
+                Palette.gold,
+                startAngle = -90f,
+                sweepAngle = 360f * ring.value,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(16.dp.toPx(), 16.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(size.width - 32.dp.toPx(), size.height - 32.dp.toPx()),
+                style = Stroke(6.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+        Box(
+            Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = avatar,
+                transitionSpec = {
+                    (androidx.compose.animation.scaleIn(spring(dampingRatio = 0.45f)) + androidx.compose.animation.fadeIn()) togetherWith
+                        (androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut())
+                },
+                label = "avatar",
+            ) { Text(it, fontSize = 50.sp) }
+        }
+    }
+}
+
+@Composable
+private fun NameField(profile: ProfileStore) {
+    var text by remember(profile.name) { mutableStateOf(profile.name) }
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = text,
+            onValueChange = { if (it.length <= ProfileStore.MAX_NAME) text = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(Palette.gold),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { profile.updateName(text); focus.clearFocus() }),
+            modifier = Modifier.width(200.dp).onFocusChanged { if (!it.isFocused) profile.updateName(text) },
+        )
+        Text("✏️", fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun AvatarGrid(selected: String, onPick: (String) -> Unit) {
+    AVATARS.chunked(6).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            row.forEach { a ->
+                val isSel = a == selected
+                val scale by animateFloatAsState(if (isSel) 1.15f else 1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), label = "a")
+                Box(
+                    Modifier
+                        .padding(vertical = 5.dp)
+                        .size(46.dp)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .clip(CircleShape)
+                        .background(if (isSel) Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A))) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f))))
+                        .border(if (isSel) 3.dp else 0.dp, Palette.gold, CircleShape)
+                        .clickable { onPick(a) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(a, fontSize = 24.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(icon: String, label: String, value: String, delayMs: Long, modifier: Modifier = Modifier) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs)
+        a.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow))
+    }
+    Column(
+        modifier
+            .graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1 - a.value) * 60f }
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f))))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 18.sp)
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+        }
+        Text(value, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun CardTitle(text: String) {
+    Text(text.uppercase(), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+    Spacer(Modifier.height(10.dp))
+}

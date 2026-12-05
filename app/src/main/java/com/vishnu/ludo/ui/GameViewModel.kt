@@ -12,6 +12,7 @@ import com.vishnu.ludo.game.LudoEngine
 import com.vishnu.ludo.game.Phase
 import com.vishnu.ludo.game.Player
 import com.vishnu.ludo.game.PlayerColor
+import com.vishnu.ludo.game.Ruleset
 import com.vishnu.ludo.game.Token
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -99,17 +100,23 @@ class GameViewModel : ViewModel() {
     private var gameJob: Job = SupervisorJob(viewModelScope.coroutineContext[Job])
     private val random = Random.Default
 
-    var lastSetup: Pair<GameMode, List<Player>>? = null
-        private set
+    private var lastSetup: Triple<GameMode, List<Player>, Ruleset>? = null
 
-    fun start(mode: GameMode, players: List<Player>) {
+    /** Called once when a vs-computer match ends, so the profile can record it. */
+    var onMatchFinished: ((MatchResult) -> Unit)? = null
+
+    /** Captures made by the local player in the current match. */
+    private var myCaptures = 0
+
+    fun start(mode: GameMode, players: List<Player>, ruleset: Ruleset = Ruleset.CLASSIC) {
         gameJob.cancel()
         gameJob = SupervisorJob(viewModelScope.coroutineContext[Job])
         this.mode = mode
-        lastSetup = mode to players
+        lastSetup = Triple(mode, players, ruleset)
+        myCaptures = 0
         val first = players.indexOfFirst { !it.isBot }.coerceAtLeast(0)
         viewTurns = com.vishnu.ludo.game.BoardGeometry.turnsToBottomLeft(players[first].color)
-        val s = LudoEngine.newGame(players)
+        val s = LudoEngine.newGame(players, ruleset)
         state = s.copy(currentIndex = first, message = turnText(players[first]))
         rolling = false
         movingToken = null
@@ -121,7 +128,7 @@ class GameViewModel : ViewModel() {
     }
 
     fun restart() {
-        lastSetup?.let { (m, p) -> start(m, p) }
+        lastSetup?.let { (m, p, r) -> start(m, p, r) }
     }
 
     fun quit() {
@@ -249,6 +256,7 @@ class GameViewModel : ViewModel() {
         val name = before.currentPlayer.name
 
         if (outcome.captured.isNotEmpty()) {
+            if (mode == GameMode.VS_COMPUTER && !before.currentPlayer.isBot) myCaptures += outcome.captured.size
             _fx.tryEmit(Fx.CAPTURE)
             outcome.captured.forEach { effect(EffectKind.CAPTURE, com.vishnu.ludo.game.BoardGeometry.tokenCenter(it), it.color) }
             showBanner("CAPTURED!", color)
@@ -269,11 +277,13 @@ class GameViewModel : ViewModel() {
         val gameOver = stillPlaying.size <= 1 ||
             (mode == GameMode.VS_COMPUTER && humansLeft == 0)
         if (gameOver) {
-            state = s.copy(
+            val final = s.copy(
                 winners = s.winners + stillPlaying.map { it.color },
                 phase = Phase.GAME_OVER,
-                message = s.player(s.winners.first())?.name.let { if (it == "You") "You win!" else "$it wins!" },
             )
+            val champ = final.player(final.winners.first())!!
+            state = final.copy(message = if (isYou(champ)) "You win!" else "${champ.name} wins!")
+            reportResult(final)
             return
         }
 
@@ -294,9 +304,26 @@ class GameViewModel : ViewModel() {
         }
     }
 
+    /** In a vs-computer match the only human is the person holding the phone. */
+    fun isYou(p: Player): Boolean = mode == GameMode.VS_COMPUTER && !p.isBot
+
+    private fun reportResult(final: GameState) {
+        if (mode != GameMode.VS_COMPUTER) return
+        val me = final.players.firstOrNull { !it.isBot } ?: return
+        onMatchFinished?.invoke(
+            MatchResult(
+                rank = final.winners.indexOf(me.color) + 1,
+                players = final.players.size,
+                captures = myCaptures,
+                pawnsHome = final.homeCount(me.color),
+                ruleset = final.ruleset,
+            )
+        )
+    }
+
     private fun turnText(p: Player): String = when {
         p.isBot -> "${p.name} is thinking…"
-        p.name == "You" -> "Your turn · tap the dice"
+        isYou(p) -> "Your turn · tap the dice"
         else -> "${p.name}'s turn · tap the dice"
     }
 

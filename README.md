@@ -3,11 +3,37 @@
 A classic Indian Ludo game for Android, built with **Kotlin + Jetpack Compose**.
 Ludo is the most-downloaded mobile game genre in India, so this is our starting point.
 
-| Home | In game | Winner |
-|---|---|---|
-| ![Home](docs/screenshots/menu.png) | ![Game](docs/screenshots/game_mid.png) | ![Winner](docs/screenshots/game_over.png) |
+<p align="center"><img src="docs/icon-512.png" width="128" alt="Ludo Masti icon"></p>
 
-## What's new in v0.2
+| Home | Game setup | Profile |
+|---|---|---|
+| ![Home](docs/screenshots/menu.png) | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) |
+
+| Quick match | Victory |
+|---|---|
+| ![Game](docs/screenshots/quick_game.png) | ![Win](docs/screenshots/win.png) |
+
+## What's new in v1.0
+
+- **New app icon and splash screen**:
+  - a glossy four-colour dice on a violet-to-pink gradient
+  - an adaptive icon with a monochrome layer for Android 13+ themed icons
+  - an Android 12+ splash screen
+- **⚡ Quick Mode**: every pawn starts unlocked on its start square, and the first player to bring **2** pawns home wins. Matches take about 5 minutes. Classic Mode is still there.
+- **🏆 Player Profile**:
+  - your name and an avatar (12 to pick from), shown in every match
+  - lifetime stats from matches against the computer: played, wins, win rate, best and current streak, captures, pawns home, Quick wins
+  - a rank title: Rookie → Rising Star → Pro → Master → Grandmaster → Ludo Legend
+  - an option to reset your stats
+- **Animations**:
+  - the menu builds itself as it opens: the icon drops in and bounces, the letters fall into place and the buttons slide up
+  - 3D buttons sink when you press them
+  - screens slide and zoom between each other
+  - the dice lands with a squash-and-stretch thud
+  - the profile shows a spinning colour halo and an animated win-rate ring
+  - the winner screen has rotating gold rays, a floating trophy and rankings that slide in
+
+## v0.2
 
 - **You always sit bottom-left**, like Ludo King. The board rotates to your colour.
 - **Richer graphics**:
@@ -54,6 +80,9 @@ app/src/main/java/com/vishnu/ludo/
 │   ├── Pawn.kt           # Pawn & star drawing
 │   ├── Dice.kt, PlayerPanel.kt, GameScreen.kt, MenuScreen.kt, Confetti.kt
 │   ├── Effects.kt        # Animated background, particle bursts, pop-ups, button shine
+│   ├── ProfileStore.kt   # Name, avatar & lifetime stats (SharedPreferences)
+│   ├── ProfileScreen.kt  # Profile & stats screen
+│   ├── Logo.kt           # In-app rendering of the launcher icon
 │   ├── SoundFx.kt        # Procedural sound effects + vibration
 │   └── Palette.kt        # Colours
 └── MainActivity.kt
@@ -109,7 +138,7 @@ docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
 ## Roadmap
 
 - [ ] Online multiplayer (Firebase / WebSocket server). The `game/` package is already platform-free so it can run on a server.
-- [ ] Quick mode, Arrow mode, team mode (2v2)
+- [ ] Arrow mode, team mode (2v2)
 - [ ] Recorded sound effects & background music
 - [ ] Coins, rewards, daily spin, profiles & custom avatars
 - [ ] Emoji reactions / quick chat during matches

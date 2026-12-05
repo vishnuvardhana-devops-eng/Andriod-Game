@@ -24,6 +24,8 @@ data class Player(
     val color: PlayerColor,
     val name: String,
     val isBot: Boolean,
+    /** Emoji avatar shown in the player panel. */
+    val avatar: String = if (isBot) "🤖" else "😎",
 )
 
 data class Token(
@@ -41,6 +43,15 @@ data class Token(
 
 enum class Phase { ROLL, MOVE, ANIMATING, GAME_OVER }
 
+/**
+ * CLASSIC: everyone starts in the yard and must bring all 4 pawns home.
+ * QUICK:   every pawn starts unlocked on its start square, and the first to bring 2 pawns home wins.
+ */
+enum class Ruleset(val title: String, val tagline: String, val pawnsToWin: Int, val startUnlocked: Boolean) {
+    CLASSIC("Classic", "All 4 pawns home · needs a 6 to unlock", 4, false),
+    QUICK("Quick", "Pawns start unlocked · first 2 home wins", 2, true),
+}
+
 data class GameState(
     val players: List<Player>,
     val tokens: List<Token>,
@@ -50,12 +61,16 @@ data class GameState(
     val consecutiveSixes: Int = 0,
     val winners: List<PlayerColor> = emptyList(),
     val message: String = "",
+    val ruleset: Ruleset = Ruleset.CLASSIC,
 ) {
     val currentPlayer: Player get() = players[currentIndex]
 
     fun tokensOf(color: PlayerColor): List<Token> = tokens.filter { it.color == color }
 
-    fun hasFinished(color: PlayerColor): Boolean = tokensOf(color).all { it.isFinished }
+    fun homeCount(color: PlayerColor): Int = tokensOf(color).count { it.isFinished }
+
+    /** True once [color] has brought home as many pawns as the ruleset needs. */
+    fun hasFinished(color: PlayerColor): Boolean = homeCount(color) >= ruleset.pawnsToWin
 
     fun player(color: PlayerColor): Player? = players.firstOrNull { it.color == color }
 }

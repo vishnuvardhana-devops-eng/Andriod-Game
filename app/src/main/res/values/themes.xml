@@ -4,4 +4,12 @@
         <item name="android:navigationBarColor">#FF1A1440</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
+
+    <!-- Launch screen: the app icon on the brand gradient colour, then hands over to the main theme. -->
+    <style name="Theme.LudoMasti.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenAnimationDuration">600</item>
+        <item name="postSplashScreenTheme">@style/Theme.LudoMasti</item>
+    </style>
 </resources>

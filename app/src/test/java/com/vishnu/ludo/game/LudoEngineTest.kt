@@ -85,9 +85,22 @@ class LudoEngineTest {
         assertEquals(red0, BotBrain.choose(s, 3, listOf(red0, red1)))
     }
 
-    @Test fun botSimulatedGameFinishes() {
+    @Test fun quickModeStartsUnlockedAndNeedsTwoHome() {
+        val s = LudoEngine.newGame(players, Ruleset.QUICK)
+        assertTrue(s.tokens.all { it.progress == 0 })
+        assertTrue(LudoEngine.movableTokens(s, 3).isNotEmpty())
+        val twoHome = s.copy(tokens = s.tokens.map { if (it.color == PlayerColor.RED && it.id < 2) it.copy(progress = FINISH) else it })
+        assertTrue(twoHome.hasFinished(PlayerColor.RED))
+        assertFalse(twoHome.copy(ruleset = Ruleset.CLASSIC).hasFinished(PlayerColor.RED))
+    }
+
+    @Test fun botSimulatedQuickGameFinishes() = simulate(Ruleset.QUICK)
+
+    @Test fun botSimulatedGameFinishes() = simulate(Ruleset.CLASSIC)
+
+    private fun simulate(ruleset: Ruleset) {
         val bots = PlayerColor.entries.map { Player(it, it.displayName, isBot = true) }
-        var s = LudoEngine.newGame(bots)
+        var s = LudoEngine.newGame(bots, ruleset)
         val rnd = kotlin.random.Random(42)
         var turns = 0
         while (s.winners.size < 3 && turns < 20000) {

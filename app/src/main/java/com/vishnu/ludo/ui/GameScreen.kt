@@ -40,7 +40,23 @@ import androidx.compose.ui.unit.sp
 import com.vishnu.ludo.game.BoardGeometry
 import com.vishnu.ludo.game.GameState
 import com.vishnu.ludo.game.Phase
+import com.vishnu.ludo.game.Player
 import com.vishnu.ludo.game.PlayerColor
+import com.vishnu.ludo.game.Ruleset
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
 fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
@@ -57,10 +73,16 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon("✕") { confirmQuit = true }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    if (vm.mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
-                    color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 2.sp,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (vm.mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
+                        color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 2.sp,
+                    )
+                    Text(
+                        (if (state.ruleset == Ruleset.QUICK) "⚡ " else "👑 ") + state.ruleset.title.uppercase() + " · " + state.ruleset.tagline,
+                        color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 RoundIcon(if (soundOn) "🔊" else "🔇", onToggleSound)
             }
@@ -86,7 +108,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
         BannerPop(vm.banner, Modifier.fillMaxSize())
 
         if (state.phase == Phase.GAME_OVER) {
-            WinnerOverlay(state, onPlayAgain = vm::restart, onHome = vm::quit)
+            WinnerOverlay(state, isYou = vm::isYou, onPlayAgain = vm::restart, onHome = vm::quit)
         }
     }
 
@@ -125,7 +147,8 @@ private fun Seat(vm: GameViewModel, state: GameState, color: PlayerColor, mirror
         diceFace = vm.diceFace,
         rolling = vm.rolling && isTurn,
         canRoll = isTurn && state.phase == Phase.ROLL && !player.isBot && !vm.rolling,
-        finishedTokens = state.tokensOf(color).count { it.isFinished },
+        finishedTokens = state.homeCount(color),
+        pawnsToWin = state.ruleset.pawnsToWin,
         mirrored = mirrored,
         onRoll = { vm.onDiceTapped(color) },
         turnSerial = vm.turnSerial,
@@ -168,46 +191,108 @@ fun RoundIcon(symbol: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WinnerOverlay(state: GameState, onPlayAgain: () -> Unit, onHome: () -> Unit) {
+private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, onPlayAgain: () -> Unit, onHome: () -> Unit) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)) }
+    val spin by rememberInfiniteTransition(label = "rays").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart), label = "r",
+    )
+    val bob by rememberInfiniteTransition(label = "bob").animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "b",
+    )
+    val champ = state.player(state.winners.first())
+    val youWon = champ != null && isYou(champ)
+    val youPlayed = state.players.any { isYou(it) }
+
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable(enabled = false) {},
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.7f * appear.value.coerceIn(0f, 1f)))
+            .clickable(enabled = false) {},
         contentAlignment = Alignment.Center,
     ) {
-        Confetti(Modifier.fillMaxSize())
+        if (youWon || !youPlayed) Confetti(Modifier.fillMaxSize())
         Column(
             Modifier
-                .padding(28.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF4A35B8), Color(0xFF221866))))
-                .padding(24.dp),
+                .padding(26.dp)
+                .graphicsLayer { scaleX = appear.value; scaleY = appear.value; alpha = appear.value.coerceIn(0f, 1f) }
+                .clip(RoundedCornerShape(30.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF5B3BD6), Color(0xFF2A1C7A), Color(0xFF1A1250))))
+                .border(2.dp, Palette.gold.copy(alpha = 0.6f), RoundedCornerShape(30.dp))
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("🏆", fontSize = 64.sp)
-            val champ = state.player(state.winners.first())
-            Text(if (champ?.isBot == false && champ.name == "You") "You win!" else "${champ?.name} wins!", color = Palette.gold, fontSize = 28.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(16.dp))
-            val medals = listOf("🥇", "🥈", "🥉", "4th")
-            state.winners.forEachIndexed { i, c ->
-                val p = state.player(c) ?: return@forEachIndexed
+            Box(Modifier.size(130.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    rotate(spin) {
+                        for (i in 0 until 12) {
+                            rotate(i * 30f) {
+                                drawRect(
+                                    Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.55f), Color.Transparent)),
+                                    topLeft = androidx.compose.ui.geometry.Offset(size.width / 2 - 6.dp.toPx(), 0f),
+                                    size = androidx.compose.ui.geometry.Size(12.dp.toPx(), size.height / 2),
+                                )
+                            }
+                        }
+                    }
+                    drawCircle(Brush.radialGradient(listOf(Palette.gold.copy(alpha = 0.5f), Color.Transparent)), radius = size.minDimension / 2.4f)
+                }
+                Text(
+                    if (youPlayed && !youWon) "🥈" else "🏆",
+                    fontSize = 70.sp,
+                    modifier = Modifier.graphicsLayer { translationY = bob * 6.dp.toPx(); rotationZ = bob * 4f },
+                )
+            }
+            Text(
+                when {
+                    youWon -> "YOU WIN!"
+                    youPlayed -> "${champ?.name} wins"
+                    else -> "${champ?.name} wins!"
+                },
+                style = androidx.compose.ui.text.TextStyle(
+                    brush = Brush.verticalGradient(listOf(Color.White, Palette.gold)),
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Black,
+                ),
+            )
+            if (youPlayed) {
+                Text(
+                    if (youWon) "Brilliant game! Stats saved to your profile." else "So close! Your result was saved to your profile.",
+                    color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            val medals = listOf("🥇", "🥈", "🥉", "4️⃣")
+            state.winners.mapNotNull { c -> state.player(c)?.let { c to it } }.forEachIndexed { i, (c, p) ->
+                val row = remember(c) { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(300L + i * 120L)
+                    row.animateTo(1f, spring(dampingRatio = 0.6f))
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { translationX = (1 - row.value) * 300f; alpha = row.value.coerceIn(0f, 1f) }
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (i == 0) Palette.gold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(medals[i], fontSize = 20.sp, color = Color.White)
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.size(14.dp).clip(CircleShape).background(Palette.of(c).base))
+                    Text(medals[i], fontSize = 20.sp)
                     Spacer(Modifier.width(10.dp))
-                    Text(p.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Palette.of(c).light, Palette.of(c).dark))),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(p.avatar, fontSize = 17.sp) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (isYou(p)) "${p.name} (you)" else p.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("🏠 ${state.homeCount(c)}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             GoldButton("PLAY AGAIN", onPlayAgain)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "Home",
                 color = Color.White.copy(alpha = 0.8f),
