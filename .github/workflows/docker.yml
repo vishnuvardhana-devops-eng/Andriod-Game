@@ -37,6 +37,16 @@ jobs:
             type=sha,format=short
             type=ref,event=tag
 
+      # Secret mounts are not part of Docker's cache key. Hash them into a build arg so a changed secret
+      # rebuilds the APK. Only the hash is passed, never the secrets themselves.
+      - name: Secrets fingerprint
+        id: fp
+        env:
+          A: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          B: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          C: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: echo "value=$(printf '%s\n%s\n%s' "$A" "$B" "$C" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
       # Builds the APK inside Docker (tests + minified release) and publishes the tiny download-server image.
       - name: Build & push image
         uses: docker/build-push-action@v6
@@ -47,6 +57,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          build-args: SECRETS_FINGERPRINT=${{ steps.fp.outputs.value }}
           # Optional repository secrets; see FIREBASE_SETUP.md. Missing secrets just build without online play.
           secrets: |
             google_services=${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -61,10 +72,17 @@ jobs:
           target: apk
           outputs: type=local,dest=out
           cache-from: type=gha
+          build-args: SECRETS_FINGERPRINT=${{ steps.fp.outputs.value }}
           secrets: |
             google_services=${{ secrets.GOOGLE_SERVICES_JSON }}
             keystore=${{ secrets.RELEASE_KEYSTORE_BASE64 }}
             keystore_password=${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+
+      # Shows which certificate signed the APK. Its SHA-1 must match the one registered in Firebase.
+      - name: Show APK signer
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs out/ludo-masti.apk | grep -E "DN|SHA-1|SHA-256" || true
 
       - uses: actions/upload-artifact@v4
         with:
