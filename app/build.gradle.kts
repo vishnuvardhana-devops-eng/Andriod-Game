@@ -18,8 +18,8 @@ android {
         applicationId = "com.vishnu.ludo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.3.0"
     }
 
     // Release signing: a stable keystore keeps the SHA-1 fixed, which Google and phone sign-in depend on.

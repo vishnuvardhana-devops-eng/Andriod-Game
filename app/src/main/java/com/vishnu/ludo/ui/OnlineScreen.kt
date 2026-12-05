@@ -153,14 +153,39 @@ private fun SetupNeeded() {
 
 // ---------------- Sign in ----------------
 
+/** First screen for anyone who isn't signed in yet: sign up / sign in before reaching the home page. */
 @Composable
-private fun SignIn(auth: AuthManager) {
+fun WelcomeScreen(auth: AuthManager) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedBackground(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("LUDO MASTI", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 30.sp, letterSpacing = 4.sp)
+            Spacer(Modifier.height(18.dp))
+            SignIn(
+                auth,
+                title = "Welcome! Let's get you in",
+                subtitle = "New here? Signing in creates your account.",
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignIn(
+    auth: AuthManager,
+    title: String = "Play Ludo with friends",
+    subtitle: String = "Sign in so your friends can find you in rooms",
+) {
     val activity = LocalContext.current as Activity
     val scope = rememberCoroutineScope()
     AppIcon(96.dp)
     Spacer(Modifier.height(14.dp))
-    Text("Play Ludo with friends", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp)
-    Text("Sign in so your friends can find you in rooms", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+    Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, textAlign = TextAlign.Center)
+    Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center)
     Spacer(Modifier.height(20.dp))
 
     GlassCard {
@@ -176,14 +201,16 @@ private fun SignIn(auth: AuthManager) {
                 Text("Continue with Google", color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 17.sp)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.2f)))
-            Text("  or use your mobile  ", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-            Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.2f)))
+        if (AuthManager.PHONE_SIGN_IN) {
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.2f)))
+                Text("  or use your mobile  ", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.2f)))
+            }
+            Spacer(Modifier.height(16.dp))
+            PhoneSignIn(auth, activity)
         }
-        Spacer(Modifier.height(16.dp))
-        PhoneSignIn(auth, activity)
     }
     Spacer(Modifier.height(12.dp))
     auth.error?.let { ErrorText(it) }
@@ -361,9 +388,7 @@ private fun OnlineHome(auth: AuthManager, online: OnlineViewModel, profile: Prof
     val me = Member("", profile.name, profile.avatar, 0)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A)))), contentAlignment = Alignment.Center) {
-            Text(profile.avatar, fontSize = 28.sp)
-        }
+        AvatarImage(profile.avatar, 54.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             Text("Hi, ${profile.name}!", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)

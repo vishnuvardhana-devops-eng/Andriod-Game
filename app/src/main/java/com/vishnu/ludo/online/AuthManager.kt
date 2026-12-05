@@ -21,7 +21,7 @@ import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
 
-data class OnlineUser(val uid: String, val name: String?, val phone: String?, val isGuest: Boolean)
+data class OnlineUser(val uid: String, val name: String?, val phone: String?, val isGuest: Boolean, val email: String? = null)
 
 sealed interface PhoneStep {
     data object EnterNumber : PhoneStep
@@ -35,6 +35,14 @@ sealed interface PhoneStep {
  * If the app was built without a Firebase config, [available] is false and online features explain why.
  */
 class AuthManager(private val context: Context) {
+
+    companion object {
+        /**
+         * Mobile-number sign-in needs Firebase's paid Blaze plan for real SMS. Keep it hidden until that is
+         * switched on in the Firebase console (Authentication → Sign-in method → Phone), then set this to true.
+         */
+        const val PHONE_SIGN_IN = false
+    }
 
     val available: Boolean = runCatching {
         FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
@@ -55,7 +63,7 @@ class AuthManager(private val context: Context) {
     }
 
     private fun com.google.firebase.auth.FirebaseUser.toOnline() =
-        OnlineUser(uid, displayName?.takeIf { it.isNotBlank() }, phoneNumber, isAnonymous)
+        OnlineUser(uid, displayName?.takeIf { it.isNotBlank() }, phoneNumber, isAnonymous, email)
 
     private val webClientId: String?
         get() {

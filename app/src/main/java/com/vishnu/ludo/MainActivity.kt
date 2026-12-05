@@ -30,6 +30,9 @@ import com.vishnu.ludo.ui.ProfileScreen
 import com.vishnu.ludo.ui.ProfileStore
 import com.vishnu.ludo.ui.SoundFx
 import com.vishnu.ludo.ui.OnlineScreen
+import com.vishnu.ludo.ui.WelcomeScreen
+import com.vishnu.ludo.ui.AvatarMakerScreen
+import com.vishnu.ludo.ui.AvatarLook
 import com.vishnu.ludo.online.AuthManager
 import com.vishnu.ludo.online.FirebaseRoomBackend
 import com.vishnu.ludo.online.OnlineViewModel
@@ -44,7 +47,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 
-private enum class Screen { MENU, PROFILE, SHOP, ONLINE, GAME }
+private enum class Screen { WELCOME, AVATAR, MENU, PROFILE, SHOP, ONLINE, GAME }
 
 class MainActivity : ComponentActivity() {
 
@@ -78,6 +81,10 @@ class MainActivity : ComponentActivity() {
             var showProfile by rememberSaveable { mutableStateOf(false) }
             var showShop by rememberSaveable { mutableStateOf(false) }
             var showOnline by rememberSaveable { mutableStateOf(false) }
+            var editAvatar by rememberSaveable { mutableStateOf(false) }
+            // Everyone signs in first (when this build has Firebase), then makes their own avatar once.
+            val needsSignIn = auth.available && auth.user == null
+            val needsAvatar = !needsSignIn && !AvatarLook.isLook(profile.avatar)
             LaunchedEffect(auth.user?.uid) {
                 val u = auth.user ?: return@LaunchedEffect
                 onlineVm.attach(RoomService(FirebaseRoomBackend()), u.uid)
@@ -95,6 +102,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { onlineVm.fx.collect { sound.play(it) } }
 
             val screen = when {
+                needsSignIn -> Screen.WELCOME
+                needsAvatar || editAvatar -> Screen.AVATAR
                 vm.state != null -> Screen.GAME
                 showOnline -> Screen.ONLINE
                 showShop -> Screen.SHOP
@@ -109,6 +118,8 @@ class MainActivity : ComponentActivity() {
                     targetState = screen,
                     transitionSpec = {
                         when {
+                            targetState == Screen.WELCOME || initialState == Screen.WELCOME ->
+                                fadeIn(tween(450)) togetherWith fadeOut(tween(300))
                             targetState == Screen.GAME ->
                                 (scaleIn(tween(450), initialScale = 0.85f) + fadeIn(tween(350))) togetherWith
                                     (scaleOut(tween(350), targetScale = 1.1f) + fadeOut(tween(300)))
@@ -136,7 +147,21 @@ class MainActivity : ComponentActivity() {
                             showShop = false
                             vm.start(mode, players, ruleset)
                         }
-                        Screen.PROFILE -> ProfileScreen(profile) { showProfile = false }
+                        Screen.WELCOME -> WelcomeScreen(auth)
+                        Screen.AVATAR -> AvatarMakerScreen(profile, firstTime = needsAvatar) { editAvatar = false }
+                        Screen.PROFILE -> ProfileScreen(
+                            profile = profile,
+                            account = auth.user?.let { u -> if (u.isGuest) "Guest account" else u.email ?: u.phone ?: u.name },
+                            isGuest = auth.user?.isGuest == true,
+                            onEditAvatar = { editAvatar = true },
+                            onSignOut = if (auth.user != null) ({
+                                onlineVm.leaveRoom()
+                                auth.signOut()
+                                showProfile = false
+                                showShop = false
+                                showOnline = false
+                            }) else null,
+                        ) { showProfile = false }
                         Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
                         Screen.GAME -> GameScreen(vm, soundOn, toggle)

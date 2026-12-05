@@ -68,9 +68,17 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
-fun ProfileScreen(profile: ProfileStore, onBack: () -> Unit) {
+fun ProfileScreen(
+    profile: ProfileStore,
+    account: String?,
+    isGuest: Boolean,
+    onEditAvatar: () -> Unit,
+    onSignOut: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
     BackHandler(onBack = onBack)
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     val stats = profile.stats
 
     Box(Modifier.fillMaxSize()) {
@@ -96,11 +104,19 @@ fun ProfileScreen(profile: ProfileStore, onBack: () -> Unit) {
             NameField(profile)
             Text(rankTitle(stats.wins), color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
 
-            Spacer(Modifier.height(22.dp))
-            Card {
-                CardTitle("Choose avatar")
-                AvatarGrid(profile.avatar, profile::updateAvatar)
-            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "✏️  EDIT AVATAR",
+                color = Palette.ink,
+                fontWeight = FontWeight.Black,
+                fontSize = 14.sp,
+                letterSpacing = 1.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)))
+                    .clickable(onClick = onEditAvatar)
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+            )
 
             Spacer(Modifier.height(14.dp))
             Card {
@@ -135,8 +151,44 @@ fun ProfileScreen(profile: ProfileStore, onBack: () -> Unit) {
                     )
                 }
             }
+            if (onSignOut != null) {
+                Spacer(Modifier.height(14.dp))
+                Card {
+                    CardTitle("Account")
+                    Text(account ?: "Signed in", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Sign out",
+                        color = Color.White,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFE53935).copy(alpha = 0.85f))
+                            .clickable { confirmSignOut = true }
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (confirmSignOut && onSignOut != null) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out?") },
+            text = {
+                Text(
+                    if (isGuest) "You're playing as a guest. If you sign out, this guest account can't be signed back into. Your coins and stats stay on this phone."
+                    else "You can sign back in any time. Your coins and stats stay on this phone."
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out") } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmReset) {
@@ -187,22 +239,14 @@ private fun BigAvatar(avatar: String, winRate: Float) {
                 style = Stroke(6.dp.toPx(), cap = StrokeCap.Round),
             )
         }
-        Box(
-            Modifier
-                .size(92.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.animation.AnimatedContent(
-                targetState = avatar,
-                transitionSpec = {
-                    (androidx.compose.animation.scaleIn(spring(dampingRatio = 0.45f)) + androidx.compose.animation.fadeIn()) togetherWith
-                        (androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut())
-                },
-                label = "avatar",
-            ) { Text(it, fontSize = 50.sp) }
-        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = avatar,
+            transitionSpec = {
+                (androidx.compose.animation.scaleIn(spring(dampingRatio = 0.45f)) + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut())
+            },
+            label = "avatar",
+        ) { AvatarImage(it, 96.dp) }
     }
 }
 
@@ -228,29 +272,6 @@ private fun NameField(profile: ProfileStore) {
             modifier = Modifier.width(200.dp).onFocusChanged { if (!it.isFocused) profile.updateName(text) },
         )
         Text("✏️", fontSize = 16.sp)
-    }
-}
-
-@Composable
-private fun AvatarGrid(selected: String, onPick: (String) -> Unit) {
-    AVATARS.chunked(6).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            row.forEach { a ->
-                val isSel = a == selected
-                val scale by animateFloatAsState(if (isSel) 1.15f else 1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), label = "a")
-                Box(
-                    Modifier
-                        .padding(vertical = 5.dp)
-                        .size(46.dp)
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
-                        .clip(CircleShape)
-                        .background(if (isSel) Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFFF4F9A))) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f))))
-                        .border(if (isSel) 3.dp else 0.dp, Palette.gold, CircleShape)
-                        .clickable { onPick(a) },
-                    contentAlignment = Alignment.Center,
-                ) { Text(a, fontSize = 24.sp) }
-            }
-        }
     }
 }
 

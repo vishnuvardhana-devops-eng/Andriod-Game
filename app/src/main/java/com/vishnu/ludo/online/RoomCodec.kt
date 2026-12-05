@@ -70,7 +70,7 @@ object RoomCodec {
         return Member(
             uid = uid,
             name = (m["name"] as? String)?.take(16) ?: "Player",
-            avatar = (m["avatar"] as? String)?.take(8) ?: "😎",
+            avatar = (m["avatar"] as? String)?.take(40) ?: "😎",
             joinedAt = long(m["joinedAt"]),
             online = m["online"] as? Boolean ?: true,
         )

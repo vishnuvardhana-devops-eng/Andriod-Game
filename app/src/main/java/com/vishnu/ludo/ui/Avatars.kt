@@ -86,8 +86,11 @@ fun PlayerAvatar(
                 .background(Brush.radialGradient(listOf(tone.light, tone.base, tone.dark))),
             contentAlignment = Alignment.Center,
         ) {
+            val look = AvatarLook.decode(player.avatar)
             if (persona != null) {
                 BotFace(persona, thinking, happy, Modifier.fillMaxSize().graphicsLayer { translationY = breathe * size.toPx() * 0.015f })
+            } else if (look != null) {
+                LookFace(look, Modifier.fillMaxSize().graphicsLayer { translationY = breathe * size.toPx() * 0.015f }, happy = happy)
             } else {
                 Text(player.avatar, fontSize = (size.value * 0.5f).sp, modifier = Modifier.graphicsLayer { scaleX = 1f + breathe * 0.04f; scaleY = 1f + breathe * 0.04f })
             }
