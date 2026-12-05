@@ -33,6 +33,10 @@ import com.vishnu.ludo.ui.OnlineScreen
 import com.vishnu.ludo.ui.WelcomeScreen
 import com.vishnu.ludo.ui.AvatarMakerScreen
 import com.vishnu.ludo.ui.AvatarLook
+import com.vishnu.ludo.ads.Ads
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.vishnu.ludo.online.AuthManager
 import com.vishnu.ludo.online.FirebaseRoomBackend
 import com.vishnu.ludo.online.OnlineViewModel
@@ -57,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var sound: SoundFx
     private lateinit var profile: ProfileStore
     private lateinit var economy: EconomyStore
+    private lateinit var ads: Ads
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -65,9 +70,12 @@ class MainActivity : ComponentActivity() {
         sound = SoundFx(this)
         profile = ProfileStore(this)
         economy = EconomyStore(this)
+        ads = Ads(this)
+        ads.start(this)
         vm.onMatchFinished = {
             profile.record(it)
             economy.add(it.coins.total)
+            ads.onMatchFinished()
         }
         auth = AuthManager(this)
         onlineVm.onMatchFinished = {
@@ -111,6 +119,14 @@ class MainActivity : ComponentActivity() {
                 else -> Screen.MENU
             }
 
+            // Between-matches ad: only when leaving a finished game for the home page.
+            var prevScreen by remember { mutableStateOf(screen) }
+            LaunchedEffect(screen) {
+                if (prevScreen == Screen.GAME && screen == Screen.MENU) ads.maybeShowInterstitial(this@MainActivity)
+                prevScreen = screen
+            }
+            val scope = rememberCoroutineScope()
+
             CompositionLocalProvider(LocalDiceSkin provides economy.dice, LocalBoardTheme provides economy.board) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Palette.gold)) {
               Box(Modifier.fillMaxSize()) {
@@ -142,6 +158,8 @@ class MainActivity : ComponentActivity() {
                             onOpenShop = { showShop = true },
                             onOpenDaily = { showDaily = true },
                             onOpenOnline = { showOnline = true },
+                            freeCoins = if (ads.rewardReady && ads.rewardsLeft > 0) Ads.REWARD_COINS else null,
+                            onWatchAd = { ads.showRewarded(this@MainActivity) { coins -> economy.add(coins); sound.play(com.vishnu.ludo.ui.Fx.WIN) } },
                         ) { mode, players, ruleset ->
                             showProfile = false
                             showShop = false
@@ -161,6 +179,21 @@ class MainActivity : ComponentActivity() {
                                 showShop = false
                                 showOnline = false
                             }) else null,
+                            onDeleteAccount = if (auth.user != null) ({ done: (String?) -> Unit ->
+                                scope.launch {
+                                    val error = auth.deleteAccount(this@MainActivity)
+                                    if (error == null) {
+                                        onlineVm.leaveRoom()
+                                        profile.clearAll()
+                                        economy.clearAll()
+                                        showProfile = false
+                                        showShop = false
+                                        showOnline = false
+                                    }
+                                    done(error)
+                                }
+                            }) else null,
+                            onPrivacyOptions = if (ads.privacyOptionsRequired) ({ ads.showPrivacyOptions(this@MainActivity) }) else null,
                         ) { showProfile = false }
                         Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }

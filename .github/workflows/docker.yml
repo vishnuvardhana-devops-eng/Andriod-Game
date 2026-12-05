@@ -88,3 +88,9 @@ jobs:
         with:
           name: ludo-masti-apk
           path: out/ludo-masti.apk
+
+      # The Play Store upload file (Android App Bundle), signed with the upload key.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ludo-masti-aab
+          path: out/ludo-masti.aab

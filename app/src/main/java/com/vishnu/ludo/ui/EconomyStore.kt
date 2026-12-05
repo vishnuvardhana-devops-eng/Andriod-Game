@@ -62,6 +62,19 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         return d.coins
     }
 
+    /** Back to a brand-new player's wallet (used when the account is deleted). */
+    fun clearAll() {
+        prefs.edit().clear().putBoolean("welcomed", true).putInt("coins", Rewards.WELCOME_BONUS).apply()
+        coins = Rewards.WELCOME_BONUS
+        ownedDice = setOf("classic")
+        ownedBoards = setOf("royal")
+        diceId = "classic"
+        boardId = "royal"
+        lastClaimDay = -1L
+        lastIndex = 0
+        dailyVersion++
+    }
+
     fun add(amount: Int) {
         if (amount <= 0) return
         coins += amount

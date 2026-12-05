@@ -74,8 +74,13 @@ fun ProfileScreen(
     isGuest: Boolean,
     onEditAvatar: () -> Unit,
     onSignOut: (() -> Unit)?,
+    onDeleteAccount: ((done: (String?) -> Unit) -> Unit)? = null,
+    onPrivacyOptions: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
     var confirmReset by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -170,10 +175,53 @@ fun ProfileScreen(
                             .clickable { confirmSignOut = true }
                             .padding(vertical = 12.dp),
                     )
+                    if (onDeleteAccount != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            if (deleting) "Deleting…" else "Delete account",
+                            color = Color(0xFFFF8A80),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = !deleting) { confirmDelete = true }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                    deleteError?.let {
+                        Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
                 }
+            }
+            if (onPrivacyOptions != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Privacy choices for ads",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onPrivacyOptions).padding(horizontal = 14.dp, vertical = 6.dp),
+                )
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (confirmDelete && onDeleteAccount != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete your account?") },
+            text = { Text("This permanently deletes your Ludo Masti account, and wipes your name, avatar, coins, stats and shop items from this phone. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    deleting = true
+                    deleteError = null
+                    onDeleteAccount { err -> deleting = false; deleteError = err }
+                }) { Text("Delete", color = Color(0xFFE53935)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmSignOut && onSignOut != null) {

@@ -18,8 +18,15 @@ android {
         applicationId = "com.vishnu.ludo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
+
+        // AdMob. Google's public test IDs are the defaults, so test builds never show real ads.
+        // Put your own IDs in gradle.properties (admob.appId, admob.rewardedId, admob.interstitialId).
+        fun prop(name: String, fallback: String) = (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() } ?: fallback
+        manifestPlaceholders["admobAppId"] = prop("admob.appId", "ca-app-pub-3940256099942544~3347511713")
+        buildConfigField("String", "ADMOB_REWARDED_ID", "\"" + prop("admob.rewardedId", "ca-app-pub-3940256099942544/5224354917") + "\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"" + prop("admob.interstitialId", "ca-app-pub-3940256099942544/1033173712") + "\"")
     }
 
     // Release signing: a stable keystore keeps the SHA-1 fixed, which Google and phone sign-in depend on.
@@ -68,6 +75,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -81,6 +89,8 @@ dependencies {
     implementation(libs.androidx.credentials.play)
     implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.play)
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

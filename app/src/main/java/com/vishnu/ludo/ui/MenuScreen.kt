@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +73,8 @@ fun MenuScreen(
     onOpenShop: () -> Unit = {},
     onOpenDaily: () -> Unit = {},
     onOpenOnline: () -> Unit = {},
+    freeCoins: Int? = null,
+    onWatchAd: () -> Unit = {},
     onStart: (GameMode, List<Player>, Ruleset) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
@@ -93,6 +96,10 @@ fun MenuScreen(
                     Spacer(Modifier.width(8.dp))
                     GiftButton(available = remember(economy.dailyVersion) { economy.daily().available }, onClick = onOpenDaily)
                     Spacer(Modifier.width(8.dp))
+                    if (freeCoins != null) {
+                        FreeCoinsButton(freeCoins, onWatchAd)
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
                 GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
             }
@@ -618,4 +625,37 @@ fun GlassIconButton(icon: GameIcon, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { GameIconView(icon, 22.dp) }
+}
+
+
+/** "Watch a video for coins" button: a pulsing play badge with the reward amount. */
+@Composable
+private fun FreeCoinsButton(coins: Int, onClick: () -> Unit) {
+    val pulse by rememberInfiniteTransition(label = "free").animateFloat(
+        1f, 1.1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p",
+    )
+    Box {
+        Box(
+            Modifier
+                .size(40.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF6BE08F), Color(0xFF0E8A45))))
+                .border(1.5.dp, Palette.gold, CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { GameIconView(GameIcon.PLAY, 18.dp) }
+        Text(
+            "+$coins",
+            color = Palette.ink,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Palette.gold)
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+        )
+    }
 }

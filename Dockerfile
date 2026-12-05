@@ -60,13 +60,15 @@ RUN --mount=type=cache,target=/root/.gradle/caches \
       export RELEASE_KEYSTORE=/tmp/release.jks RELEASE_KEYSTORE_PASSWORD="$(cat /run/secrets/keystore_password)"; \
       echo "Release key: yes"; \
     else echo "Release key: no (signed with the debug key)"; fi; \
-    ./gradlew :app:testDebugUnitTest :app:assembleRelease; \
+    ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease; \
     rm -f app/google-services.json /tmp/release.jks; \
-    mkdir -p /out && cp app/build/outputs/apk/release/app-release.apk /out/ludo-masti.apk
+    mkdir -p /out && cp app/build/outputs/apk/release/app-release.apk /out/ludo-masti.apk \
+     && cp app/build/outputs/bundle/release/app-release.aab /out/ludo-masti.aab
 
 ############################ 2. apk only ############################
 FROM scratch AS apk
 COPY --from=builder /out/ludo-masti.apk /ludo-masti.apk
+COPY --from=builder /out/ludo-masti.aab /ludo-masti.aab
 
 ############################ 3. download server ############################
 FROM busybox:1.36-musl AS server

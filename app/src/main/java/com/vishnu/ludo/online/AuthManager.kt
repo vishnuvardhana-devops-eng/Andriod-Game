@@ -148,6 +148,39 @@ class AuthManager(private val context: Context) {
 
     fun backToNumber() { phoneStep = PhoneStep.EnterNumber; error = null }
 
+    /**
+     * Permanently deletes the signed-in account. Google requires recent sign-in for this, so a Google
+     * account is asked to confirm with the account picker first. Returns an error message, or null on success.
+     */
+    suspend fun deleteAccount(activity: Activity): String? {
+        val a = auth ?: return "Not signed in."
+        val u = a.currentUser ?: return "Not signed in."
+        busy = true; error = null
+        return try {
+            try {
+                u.delete().await()
+            } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                val clientId = webClientId ?: throw e
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+                    .build()
+                val cred = CredentialManager.create(activity).getCredential(activity, request).credential
+                if (cred !is CustomCredential || cred.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) throw e
+                val google = GoogleIdTokenCredential.createFrom(cred.data)
+                u.reauthenticate(GoogleAuthProvider.getCredential(google.idToken, null)).await()
+                u.delete().await()
+            }
+            phoneStep = PhoneStep.EnterNumber
+            null
+        } catch (_: GetCredentialCancellationException) {
+            "Account not deleted."
+        } catch (e: Exception) {
+            friendly(e)
+        } finally {
+            busy = false
+        }
+    }
+
     fun signOut() {
         auth?.signOut()
         phoneStep = PhoneStep.EnterNumber

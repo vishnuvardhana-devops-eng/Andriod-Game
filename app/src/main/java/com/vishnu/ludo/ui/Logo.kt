@@ -23,7 +23,7 @@ fun AppIcon(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)
-            .shadow(size * 0.18f, shape, ambientColor = Color(0xFFFF4F9A), spotColor = Color(0xFF7B2FF7))
+            .shadow(size * 0.18f, shape, ambientColor = Color(0xFFFFC83D), spotColor = Color(0xFF7B2FF7))
             .clip(shape)
     ) {
         // Adaptive icon layers are 108dp with the visible area in the middle 72dp, so scale by 1.5 to crop the bleed

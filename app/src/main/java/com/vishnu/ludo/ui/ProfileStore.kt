@@ -76,6 +76,14 @@ class ProfileStore(context: Context) {
 
     fun resetStats() = save(Stats())
 
+    /** Wipes name, avatar and stats (used when the account is deleted). */
+    fun clearAll() {
+        prefs.edit().clear().apply()
+        name = "Player"
+        avatar = AVATARS.first()
+        stats = Stats()
+    }
+
     private fun save(s: Stats) {
         stats = s
         prefs.edit()
