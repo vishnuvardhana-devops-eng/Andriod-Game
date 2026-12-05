@@ -18,8 +18,8 @@ android {
         applicationId = "com.vishnu.ludo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.4.1"
 
         // AdMob. Google's public test IDs are the defaults, so test builds never show real ads.
         // Put your own IDs in gradle.properties (admob.appId, admob.rewardedId, admob.interstitialId).
@@ -45,6 +45,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Never show real ads (or risk invalid clicks) in development builds.
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
