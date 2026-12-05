@@ -71,6 +71,7 @@ fun MenuScreen(
     economy: EconomyStore? = null,
     onOpenShop: () -> Unit = {},
     onOpenDaily: () -> Unit = {},
+    onOpenOnline: () -> Unit = {},
     onStart: (GameMode, List<Player>, Ruleset) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
@@ -108,14 +109,19 @@ fun MenuScreen(
             ) { m ->
                 if (m == null) {
                     Column {
-                        EntranceSlide(0) { MenuButton("PLAY VS COMPUTER", "🤖", Palette.green) { mode = GameMode.VS_COMPUTER } }
+                        EntranceSlide(0) { MenuButton("PLAY WITH FRIENDS", "🌐", Tone(Color(0xFFFF5C93), Color(0xFFFF9CBE), Color(0xFFB0185A)), onClick = onOpenOnline) }
                         Spacer(Modifier.height(14.dp))
-                        EntranceSlide(1) { MenuButton("PASS & PLAY", "👥", Palette.blue) { mode = GameMode.PASS_AND_PLAY } }
+                        EntranceSlide(1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.weight(1f)) { MenuButton("VS COMPUTER", "🤖", Palette.green, compact = true) { mode = GameMode.VS_COMPUTER } }
+                                Box(Modifier.weight(1f)) { MenuButton("PASS & PLAY", "👥", Palette.blue, compact = true) { mode = GameMode.PASS_AND_PLAY } }
+                            }
+                        }
                         Spacer(Modifier.height(14.dp))
                         EntranceSlide(2) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.weight(1f)) { MenuButton("SHOP", "🛍️", Tone(Color(0xFFB07BFF), Color(0xFFD6B8FF), Color(0xFF5B2BB8)), onOpenShop) }
-                                Box(Modifier.weight(1f)) { MenuButton("PROFILE", "🏆", Palette.red, onOpenProfile) }
+                                Box(Modifier.weight(1f)) { MenuButton("SHOP", "🛍️", Tone(Color(0xFFB07BFF), Color(0xFFD6B8FF), Color(0xFF5B2BB8)), compact = true, onClick = onOpenShop) }
+                                Box(Modifier.weight(1f)) { MenuButton("PROFILE", "🏆", Palette.red, compact = true, onClick = onOpenProfile) }
                             }
                         }
                     }
@@ -136,7 +142,7 @@ fun MenuScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("v1.1 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
+            Text("v1.2 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
         }
     }
 }
@@ -274,12 +280,12 @@ private fun Hero() {
 }
 
 @Composable
-private fun MenuButton(label: String, icon: String, tone: Tone, onClick: () -> Unit) {
-    PressableButton(onClick = onClick, depth = tone.dark, face = Brush.verticalGradient(listOf(tone.light, tone.base)), height = 64.dp) {
+private fun MenuButton(label: String, icon: String, tone: Tone, compact: Boolean = false, onClick: () -> Unit) {
+    PressableButton(onClick = onClick, depth = tone.dark, face = Brush.verticalGradient(listOf(tone.light, tone.base)), height = if (compact) 58.dp else 64.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 24.sp)
-            Spacer(Modifier.size(12.dp))
-            Text(label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+            Text(icon, fontSize = if (compact) 18.sp else 24.sp)
+            Spacer(Modifier.size(if (compact) 6.dp else 12.dp))
+            Text(label, color = Color.White, fontSize = if (compact) 15.sp else 19.sp, maxLines = 1, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
                 style = TextStyle(shadow = Shadow(tone.dark, Offset(0f, 3f), 0f)))
         }
     }

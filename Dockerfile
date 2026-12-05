@@ -41,10 +41,23 @@ COPY gradle ./gradle
 RUN chmod +x gradlew && ./gradlew --version
 
 COPY app ./app
+# Optional build secrets (BuildKit). Without them the APK builds with online play switched off and the debug key.
+#   google_services   : contents of google-services.json
+#   keystore          : base64 of the release keystore
+#   keystore_password : its password (alias "ludo")
 RUN --mount=type=cache,target=/root/.gradle/caches \
-    ./gradlew :app:testDebugUnitTest :app:assembleRelease \
- && mkdir -p /out \
- && cp app/build/outputs/apk/release/app-release.apk /out/ludo-masti.apk
+    --mount=type=secret,id=google_services,required=false \
+    --mount=type=secret,id=keystore,required=false \
+    --mount=type=secret,id=keystore_password,required=false \
+    set -e; \
+    if [ -s /run/secrets/google_services ]; then cp /run/secrets/google_services app/google-services.json; echo "Firebase config: yes"; else echo "Firebase config: no (online play disabled)"; fi; \
+    if [ -s /run/secrets/keystore ]; then \
+      base64 -d /run/secrets/keystore > /tmp/release.jks; \
+      export RELEASE_KEYSTORE=/tmp/release.jks RELEASE_KEYSTORE_PASSWORD="$(cat /run/secrets/keystore_password)"; \
+    fi; \
+    ./gradlew :app:testDebugUnitTest :app:assembleRelease; \
+    rm -f app/google-services.json /tmp/release.jks; \
+    mkdir -p /out && cp app/build/outputs/apk/release/app-release.apk /out/ludo-masti.apk
 
 ############################ 2. apk only ############################
 FROM scratch AS apk

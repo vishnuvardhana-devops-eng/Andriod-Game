@@ -59,7 +59,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
-fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
+fun GameScreen(vm: GameController, soundOn: Boolean, onToggleSound: () -> Unit) {
     val state = vm.state ?: return
     var confirmQuit by remember { mutableStateOf(false) }
     BackHandler { if (state.phase == Phase.GAME_OVER) vm.quit() else confirmQuit = true }
@@ -75,7 +75,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (vm.mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
+                        vm.headline,
                         color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 2.sp,
                     )
                     Text(
@@ -91,7 +91,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             LudoBoard(
                 state = state,
-                movable = vm.movableNow().filter { !state.currentPlayer.isBot },
+                movable = vm.movableNow(),
                 movingToken = vm.movingToken,
                 onTokenTap = vm::onTokenTapped,
                 modifier = Modifier.fillMaxWidth(),
@@ -108,7 +108,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
         BannerPop(vm.banner, Modifier.fillMaxSize())
 
         if (state.phase == Phase.GAME_OVER) {
-            WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, onPlayAgain = vm::restart, onHome = vm::quit)
+            WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, playAgainLabel = vm.playAgainLabel, onPlayAgain = vm::restart, onHome = vm::quit)
         }
     }
 
@@ -124,7 +124,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
 }
 
 @Composable
-private fun SeatRow(vm: GameViewModel, state: GameState, left: PlayerColor, right: PlayerColor) {
+private fun SeatRow(vm: GameController, state: GameState, left: PlayerColor, right: PlayerColor) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Seat(vm, state, left, mirrored = false)
         Seat(vm, state, right, mirrored = true)
@@ -132,7 +132,7 @@ private fun SeatRow(vm: GameViewModel, state: GameState, left: PlayerColor, righ
 }
 
 @Composable
-private fun Seat(vm: GameViewModel, state: GameState, color: PlayerColor, mirrored: Boolean) {
+private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirrored: Boolean) {
     val player = state.player(color)
     if (player == null) {
         Spacer(Modifier.size(width = 130.dp, height = 80.dp))
@@ -146,13 +146,14 @@ private fun Seat(vm: GameViewModel, state: GameState, color: PlayerColor, mirror
         rank = rank,
         diceFace = vm.diceFace,
         rolling = vm.rolling && isTurn,
-        canRoll = isTurn && state.phase == Phase.ROLL && !player.isBot && !vm.rolling,
+        canRoll = vm.canRoll(color),
         finishedTokens = state.homeCount(color),
         pawnsToWin = state.ruleset.pawnsToWin,
         mirrored = mirrored,
         onRoll = { vm.onDiceTapped(color) },
         turnSerial = vm.turnSerial,
         onTimeout = { vm.autoPlay(vm.turnSerial) },
+        turnSeconds = vm.turnSeconds,
     )
 }
 
@@ -191,7 +192,7 @@ fun RoundIcon(symbol: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: MatchResult?, onPlayAgain: () -> Unit, onHome: () -> Unit) {
+private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: MatchResult?, playAgainLabel: String, onPlayAgain: () -> Unit, onHome: () -> Unit) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)) }
     val spin by rememberInfiniteTransition(label = "rays").animateFloat(
@@ -292,7 +293,7 @@ private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: 
                 RewardStrip(result)
             }
             Spacer(Modifier.height(16.dp))
-            GoldButton("PLAY AGAIN", onPlayAgain)
+            GoldButton(playAgainLabel, onPlayAgain)
             Spacer(Modifier.height(6.dp))
             Text(
                 "Home",

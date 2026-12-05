@@ -38,36 +38,45 @@ data class Banner(val id: Long, val text: String, val color: PlayerColor)
 /** Seconds a human gets to act before the game plays for them. */
 const val TURN_SECONDS = 20
 
-class GameViewModel : ViewModel() {
+class GameViewModel : ViewModel(), GameController {
 
-    var state by mutableStateOf<GameState?>(null)
+    override var state by mutableStateOf<GameState?>(null)
         private set
     var mode by mutableStateOf(GameMode.VS_COMPUTER)
         private set
 
+    override val headline: String get() = if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY"
+    override val turnSeconds: Int get() = TURN_SECONDS
+    override val playAgainLabel: String get() = "PLAY AGAIN"
+
+    override fun canRoll(color: PlayerColor): Boolean {
+        val s = state ?: return false
+        return s.phase == Phase.ROLL && !rolling && !s.currentPlayer.isBot && s.currentPlayer.color == color
+    }
+
     /** True while the dice is tumbling. */
-    var rolling by mutableStateOf(false)
+    override var rolling by mutableStateOf(false)
         private set
 
     /** Face currently shown on the dice (changes rapidly while rolling). */
-    var diceFace by mutableIntStateOf(6)
+    override var diceFace by mutableIntStateOf(6)
         private set
 
     /** The token that is mid-hop, so the UI can lift it above others. */
-    var movingToken by mutableStateOf<Token?>(null)
+    override var movingToken by mutableStateOf<Token?>(null)
         private set
 
-    var effects by mutableStateOf<List<BoardEffect>>(emptyList())
+    override var effects by mutableStateOf<List<BoardEffect>>(emptyList())
         private set
-    var banner by mutableStateOf<Banner?>(null)
+    override var banner by mutableStateOf<Banner?>(null)
         private set
 
     /** Changes every time a player must act, so the UI can restart the turn timer ring. */
-    var turnSerial by mutableIntStateOf(0)
+    override var turnSerial by mutableIntStateOf(0)
         private set
 
     /** Clockwise quarter turns applied to the board so the local player sits bottom-left, like Ludo King. */
-    var viewTurns by mutableIntStateOf(0)
+    override var viewTurns by mutableIntStateOf(0)
         private set
 
     private var nextId = 0L
@@ -81,7 +90,7 @@ class GameViewModel : ViewModel() {
     }
 
     /** Called by the UI when the turn timer runs out: plays the obvious move for the player. */
-    fun autoPlay(serial: Int) {
+    override fun autoPlay(serial: Int) {
         val s = state ?: return
         if (serial != turnSerial || s.currentPlayer.isBot) return
         when (s.phase) {
@@ -106,7 +115,7 @@ class GameViewModel : ViewModel() {
     var onMatchFinished: ((MatchResult) -> Unit)? = null
 
     /** Result of the last finished vs-computer match (drives the coin reward on the winner screen). */
-    var lastResult by mutableStateOf<MatchResult?>(null)
+    override var lastResult by mutableStateOf<MatchResult?>(null)
         private set
 
     /** Captures made by the local player in the current match. */
@@ -132,31 +141,31 @@ class GameViewModel : ViewModel() {
         scheduleBot()
     }
 
-    fun restart() {
+    override fun restart() {
         lastSetup?.let { (m, p, r) -> start(m, p, r) }
     }
 
-    fun quit() {
+    override fun quit() {
         gameJob.cancel()
         state = null
     }
 
     /** Tokens the current human player may move right now (drives the highlight). */
-    fun movableNow(): List<Token> {
+    override fun movableNow(): List<Token> {
         val s = state ?: return emptyList()
         if (s.phase != Phase.MOVE) return emptyList()
         val d = s.dice ?: return emptyList()
         return LudoEngine.movableTokens(s, d)
     }
 
-    fun onDiceTapped(color: PlayerColor) {
+    override fun onDiceTapped(color: PlayerColor) {
         val s = state ?: return
         if (s.phase != Phase.ROLL || rolling || s.currentPlayer.isBot || s.currentPlayer.color != color) return
         rolling = true
         launch { roll() }
     }
 
-    fun onTokenTapped(token: Token) {
+    override fun onTokenTapped(token: Token) {
         val s = state ?: return
         val d = s.dice ?: return
         if (s.phase != Phase.MOVE || s.currentPlayer.isBot || token.color != s.currentPlayer.color) return
@@ -310,7 +319,7 @@ class GameViewModel : ViewModel() {
     }
 
     /** In a vs-computer match the only human is the person holding the phone. */
-    fun isYou(p: Player): Boolean = mode == GameMode.VS_COMPUTER && !p.isBot
+    override fun isYou(p: Player): Boolean = mode == GameMode.VS_COMPUTER && !p.isBot
 
     private fun reportResult(final: GameState) {
         if (mode != GameMode.VS_COMPUTER) return

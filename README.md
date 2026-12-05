@@ -5,6 +5,10 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 
 <p align="center"><img src="docs/icon-512.png" width="128" alt="Ludo Masti icon"></p>
 
+| Sign in | Play with friends | Room lobby | Online match |
+|---|---|---|---|
+| ![Sign in](docs/screenshots/online_signin.png) | ![Online](docs/screenshots/online_home.png) | ![Lobby](docs/screenshots/online_lobby.png) | ![Online game](docs/screenshots/online_game.png) |
+
 | Home | In game (Teak Wood board) | Victory + coins |
 |---|---|---|
 | ![Home](docs/screenshots/menu.png) | ![Game](docs/screenshots/game_wood.png) | ![Win](docs/screenshots/win.png) |
@@ -17,7 +21,21 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
 
-## What's new in v1.1
+## What's new in v1.2
+
+- **🌐 Play with friends online.** Create a room and share its 6-digit code (one tap opens WhatsApp or any app).
+  Friends join from their phones and the host starts the game. 2–4 players, Classic or Quick.
+- **Sign-in** with **Google**, **mobile number + OTP**, or **guest**.
+- **Live sync on Firebase Realtime Database:**
+  - every move is a transaction validated by the shared rules engine
+  - all phones replay the same dice rolls and pawn hops
+  - online/offline dots in the lobby
+  - a 30-second turn timer that auto-plays for absent players, so games never get stuck
+- **Security rules** (`database.rules.json`) are tested against the Firebase emulator.
+- **Setup:** follow **[FIREBASE_SETUP.md](FIREBASE_SETUP.md)** to switch online play on (about 15 minutes, free
+  except SMS). Without the config file, everything else works as before.
+
+## v1.1
 
 - **🪙 Coins, Daily Rewards & Shop**, the feature that keeps players coming back:
   - **Earn coins** from every match against the computer:
@@ -102,6 +120,10 @@ app/src/main/java/com/vishnu/ludo/
 │   ├── LudoEngine.kt     # Moves, captures, safe squares, turn order
 │   ├── BotBrain.kt       # Computer opponent
 │   ├── Rewards.kt        # Coin & daily-reward rules (unit tested)
+├── online/               # Rooms, online referee, Firebase backend, auth
+│   ├── OnlineReferee.kt  # Turn rules for online play (pure, unit tested)
+│   ├── RoomService.kt    # Create / join / start / roll / move / timeout
+│   ├── FirebaseRoomBackend.kt, AuthManager.kt, OnlineViewModel.kt
 │   └── BoardGeometry.kt  # Maps game positions to the 15x15 grid
 ├── ui/
 │   ├── GameViewModel.kt  # Turn flow, dice, hop animation, bot scheduling
@@ -171,7 +193,7 @@ docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
 
 ## Roadmap
 
-- [ ] Online multiplayer (Firebase / WebSocket server). The `game/` package is already platform-free so it can run on a server.
+- [ ] Public matchmaking (play with strangers), friends list & chat
 - [ ] Arrow mode, team mode (2v2)
 - [ ] Recorded sound effects & background music
 - [ ] Achievements & seasonal events

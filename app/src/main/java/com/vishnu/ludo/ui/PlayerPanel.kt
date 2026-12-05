@@ -65,13 +65,14 @@ fun PlayerPanel(
     onRoll: () -> Unit,
     turnSerial: Int = 0,
     onTimeout: () -> Unit = {},
+    turnSeconds: Int = TURN_SECONDS,
 ) {
     // Turn timer: a ring that drains around the avatar. Runs out -> the game plays for you.
     val timer = remember { Animatable(1f) }
     LaunchedEffect(turnSerial, isTurn) {
         timer.snapTo(1f)
         if (isTurn) {
-            timer.animateTo(0f, tween(TURN_SECONDS * 1000, easing = LinearEasing))
+            timer.animateTo(0f, tween(turnSeconds * 1000, easing = LinearEasing))
             if (!player.isBot) onTimeout()
         }
     }

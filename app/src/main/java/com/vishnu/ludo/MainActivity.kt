@@ -29,6 +29,11 @@ import com.vishnu.ludo.ui.Palette
 import com.vishnu.ludo.ui.ProfileScreen
 import com.vishnu.ludo.ui.ProfileStore
 import com.vishnu.ludo.ui.SoundFx
+import com.vishnu.ludo.ui.OnlineScreen
+import com.vishnu.ludo.online.AuthManager
+import com.vishnu.ludo.online.FirebaseRoomBackend
+import com.vishnu.ludo.online.OnlineViewModel
+import com.vishnu.ludo.online.RoomService
 import com.vishnu.ludo.ui.EconomyStore
 import com.vishnu.ludo.ui.ShopScreen
 import com.vishnu.ludo.ui.DailyRewardDialog
@@ -39,11 +44,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 
-private enum class Screen { MENU, PROFILE, SHOP, GAME }
+private enum class Screen { MENU, PROFILE, SHOP, ONLINE, GAME }
 
 class MainActivity : ComponentActivity() {
 
     private val vm: GameViewModel by viewModels()
+    private val onlineVm: OnlineViewModel by viewModels()
+    private lateinit var auth: AuthManager
     private lateinit var sound: SoundFx
     private lateinit var profile: ProfileStore
     private lateinit var economy: EconomyStore
@@ -59,12 +66,24 @@ class MainActivity : ComponentActivity() {
             profile.record(it)
             economy.add(it.coins.total)
         }
+        auth = AuthManager(this)
+        onlineVm.onMatchFinished = {
+            profile.record(it)
+            economy.add(it.coins.total)
+        }
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
 
         setContent {
             var soundOn by rememberSaveable { mutableStateOf(prefs.getBoolean("sound", true)) }
             var showProfile by rememberSaveable { mutableStateOf(false) }
             var showShop by rememberSaveable { mutableStateOf(false) }
+            var showOnline by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(auth.user?.uid) {
+                val u = auth.user ?: return@LaunchedEffect
+                onlineVm.attach(RoomService(FirebaseRoomBackend()), u.uid)
+                // First sign-in with Google: use the account's first name if the profile is still default.
+                if (profile.name == "Player") u.name?.substringBefore(' ')?.let { profile.updateName(it) }
+            }
             // Pop the daily calendar automatically once per launch when a reward is waiting.
             var showDaily by rememberSaveable { mutableStateOf(economy.daily().available) }
             val toggle = {
@@ -73,9 +92,11 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(Unit) { vm.fx.collect { sound.play(it) } }
+            LaunchedEffect(Unit) { onlineVm.fx.collect { sound.play(it) } }
 
             val screen = when {
                 vm.state != null -> Screen.GAME
+                showOnline -> Screen.ONLINE
                 showShop -> Screen.SHOP
                 showProfile -> Screen.PROFILE
                 else -> Screen.MENU
@@ -91,9 +112,9 @@ class MainActivity : ComponentActivity() {
                             targetState == Screen.GAME ->
                                 (scaleIn(tween(450), initialScale = 0.85f) + fadeIn(tween(350))) togetherWith
                                     (scaleOut(tween(350), targetScale = 1.1f) + fadeOut(tween(300)))
-                            targetState == Screen.PROFILE || targetState == Screen.SHOP ->
+                            targetState == Screen.PROFILE || targetState == Screen.SHOP || targetState == Screen.ONLINE ->
                                 slideInHorizontally(tween(380)) { it } togetherWith slideOutHorizontally(tween(380)) { -it / 3 } + fadeOut()
-                            initialState == Screen.PROFILE || initialState == Screen.SHOP ->
+                            initialState == Screen.PROFILE || initialState == Screen.SHOP || initialState == Screen.ONLINE ->
                                 slideInHorizontally(tween(380)) { -it / 3 } + fadeIn() togetherWith slideOutHorizontally(tween(380)) { it }
                             else -> fadeIn(tween(400)) togetherWith fadeOut(tween(300))
                         }
@@ -109,6 +130,7 @@ class MainActivity : ComponentActivity() {
                             economy = economy,
                             onOpenShop = { showShop = true },
                             onOpenDaily = { showDaily = true },
+                            onOpenOnline = { showOnline = true },
                         ) { mode, players, ruleset ->
                             showProfile = false
                             showShop = false
@@ -116,6 +138,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Screen.PROFILE -> ProfileScreen(profile) { showProfile = false }
                         Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
+                        Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
                         Screen.GAME -> GameScreen(vm, soundOn, toggle)
                     }
                 }
