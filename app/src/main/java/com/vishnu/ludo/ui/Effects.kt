@@ -50,8 +50,9 @@ fun AnimatedBackground(modifier: Modifier = Modifier) {
         val r = Random(3)
         List(16) { Drifter(r.nextFloat(), r.nextFloat(), 18f + r.nextFloat() * 30f, r.nextFloat() * 360f, 0.4f + r.nextFloat(), r.nextBoolean()) }
     }
+    val theme = LocalBoardTheme.current
     Canvas(modifier) {
-        drawRect(Brush.verticalGradient(listOf(Palette.bgTop, Palette.bgBottom)))
+        drawRect(Brush.verticalGradient(listOf(theme.bgTop, theme.bgBottom)))
         // Rotating sun rays behind the board.
         val c = Offset(size.width / 2, size.height * 0.45f)
         val rays = 16
@@ -70,7 +71,7 @@ fun AnimatedBackground(modifier: Modifier = Modifier) {
             }
         }
         drawCircle(
-            Brush.radialGradient(listOf(Color(0x557A5CFF), Color.Transparent), center = c, radius = size.width * 0.9f),
+            Brush.radialGradient(listOf(theme.glow.copy(alpha = 0.33f), Color.Transparent), center = c, radius = size.width * 0.9f),
             radius = size.width * 0.9f,
             center = c,
         )

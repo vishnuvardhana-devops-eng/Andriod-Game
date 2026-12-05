@@ -105,6 +105,10 @@ class GameViewModel : ViewModel() {
     /** Called once when a vs-computer match ends, so the profile can record it. */
     var onMatchFinished: ((MatchResult) -> Unit)? = null
 
+    /** Result of the last finished vs-computer match (drives the coin reward on the winner screen). */
+    var lastResult by mutableStateOf<MatchResult?>(null)
+        private set
+
     /** Captures made by the local player in the current match. */
     private var myCaptures = 0
 
@@ -114,6 +118,7 @@ class GameViewModel : ViewModel() {
         this.mode = mode
         lastSetup = Triple(mode, players, ruleset)
         myCaptures = 0
+        lastResult = null
         val first = players.indexOfFirst { !it.isBot }.coerceAtLeast(0)
         viewTurns = com.vishnu.ludo.game.BoardGeometry.turnsToBottomLeft(players[first].color)
         val s = LudoEngine.newGame(players, ruleset)
@@ -310,15 +315,15 @@ class GameViewModel : ViewModel() {
     private fun reportResult(final: GameState) {
         if (mode != GameMode.VS_COMPUTER) return
         val me = final.players.firstOrNull { !it.isBot } ?: return
-        onMatchFinished?.invoke(
-            MatchResult(
-                rank = final.winners.indexOf(me.color) + 1,
-                players = final.players.size,
-                captures = myCaptures,
-                pawnsHome = final.homeCount(me.color),
-                ruleset = final.ruleset,
-            )
+        val result = MatchResult(
+            rank = final.winners.indexOf(me.color) + 1,
+            players = final.players.size,
+            captures = myCaptures,
+            pawnsHome = final.homeCount(me.color),
+            ruleset = final.ruleset,
         )
+        lastResult = result
+        onMatchFinished?.invoke(result)
     }
 
     private fun turnText(p: Player): String = when {

@@ -97,16 +97,13 @@ fun PlayerPanel(
                         )
                     }
                 }
-                Box(
-                    Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(tone.light, tone.base, tone.dark)))
-                        .border(3.dp, if (isTurn) Palette.gold else Color.White.copy(alpha = 0.7f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(player.avatar, fontSize = 26.sp)
-                }
+                PlayerAvatar(
+                    player,
+                    56.dp,
+                    Modifier.border(if (isTurn) 3.dp else 0.dp, Palette.gold, CircleShape),
+                    thinking = isTurn && player.isBot && !rolling,
+                    happy = rank == 1 || (isTurn && diceFace == 6 && !rolling),
+                )
                 if (rank != null) {
                     Box(
                         Modifier
@@ -170,7 +167,7 @@ fun PlayerPanel(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (isTurn) Dice(face = diceFace, rolling = rolling, modifier = Modifier.size(42.dp))
+            if (isTurn) Dice3D(face = diceFace, rolling = rolling, modifier = Modifier.size(58.dp))
         }
     }
 

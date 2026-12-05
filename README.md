@@ -5,15 +5,43 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 
 <p align="center"><img src="docs/icon-512.png" width="128" alt="Ludo Masti icon"></p>
 
-| Home | Game setup | Profile |
+| Home | In game (Teak Wood board) | Victory + coins |
 |---|---|---|
-| ![Home](docs/screenshots/menu.png) | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) |
+| ![Home](docs/screenshots/menu.png) | ![Game](docs/screenshots/game_wood.png) | ![Win](docs/screenshots/win.png) |
 
-| Quick match | Victory |
-|---|---|
-| ![Game](docs/screenshots/quick_game.png) | ![Win](docs/screenshots/win.png) |
+| Shop · Dice | Shop · Boards | Daily reward |
+|---|---|---|
+| ![Dice](docs/screenshots/shop_dice.png) | ![Boards](docs/screenshots/shop_boards.png) | ![Daily](docs/screenshots/daily.png) |
 
-## What's new in v1.0
+| Game setup | Profile | Characters & 3D dice |
+|---|---|---|
+| ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
+
+## What's new in v1.1
+
+- **🪙 Coins, Daily Rewards & Shop**, the feature that keeps players coming back:
+  - **Earn coins** from every match against the computer:
+    - a win pays 150 coins in Classic or 80 in Quick, plus a bonus of 25 for each extra player at the table
+    - 2nd and 3rd place pay something too
+    - every capture earns +10 and every pawn home +5
+    - every new player starts with **500** coins
+  - **7-day Daily Reward** calendar: 50 → 75 → 100 → 150 → 200 → 300 → 🎁 500. Miss a day and the streak resets. A wiggling gift icon tells you when a reward is waiting.
+  - **Shop** with **6 dice skins** (Classic, Royal Gold, Ruby, Ocean, Neon Night, Galaxy) and **5 board themes** (Royal Gold, Teak Wood, Emerald, Cyber Neon, Diamond):
+    - the dice skins are real 3D dice
+    - tap a card to preview a roll
+    - buy, equip and switch at any time
+    - each board theme changes the frame, the table colour and the glow
+- **Illustrated characters** replace the robot emoji. Aarav, Diya and Kabir are drawn in code:
+  - they blink and glance around
+  - they show a "thinking…" bubble on their turn
+  - they smile when they win
+- **3D graphics**:
+  - a **real 3D dice** with perspective and lighting that tumbles and spins onto the rolled number
+  - the board is a solid **3D slab** with bevelled frame edges, raised courts, recessed pockets and a faceted gold gem in the centre
+  - pawns stand on **pedestals**
+  - avatars are glossy **3D bubbles**
+
+## v1.0
 
 - **New app icon and splash screen**:
   - a glossy four-colour dice on a violet-to-pink gradient
@@ -73,6 +101,7 @@ app/src/main/java/com/vishnu/ludo/
 │   ├── Model.kt          # PlayerColor, Token, GameState, constants
 │   ├── LudoEngine.kt     # Moves, captures, safe squares, turn order
 │   ├── BotBrain.kt       # Computer opponent
+│   ├── Rewards.kt        # Coin & daily-reward rules (unit tested)
 │   └── BoardGeometry.kt  # Maps game positions to the 15x15 grid
 ├── ui/
 │   ├── GameViewModel.kt  # Turn flow, dice, hop animation, bot scheduling
@@ -83,6 +112,11 @@ app/src/main/java/com/vishnu/ludo/
 │   ├── ProfileStore.kt   # Name, avatar & lifetime stats (SharedPreferences)
 │   ├── ProfileScreen.kt  # Profile & stats screen
 │   ├── Logo.kt           # In-app rendering of the launcher icon
+│   ├── Dice3D.kt         # Perspective 3D dice renderer (+ DiceMath.kt)
+│   ├── Avatars.kt        # Illustrated, animated bot characters
+│   ├── EconomyStore.kt   # Coins, owned items, daily-reward state
+│   ├── Cosmetics.kt      # Dice skins & board themes
+│   ├── ShopScreen.kt, DailyReward.kt, Coin.kt
 │   ├── SoundFx.kt        # Procedural sound effects + vibration
 │   └── Palette.kt        # Colours
 └── MainActivity.kt
@@ -140,6 +174,6 @@ docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
 - [ ] Online multiplayer (Firebase / WebSocket server). The `game/` package is already platform-free so it can run on a server.
 - [ ] Arrow mode, team mode (2v2)
 - [ ] Recorded sound effects & background music
-- [ ] Coins, rewards, daily spin, profiles & custom avatars
+- [ ] Achievements & seasonal events
 - [ ] Emoji reactions / quick chat during matches
 - [ ] Play Store release signing & ads/IAP

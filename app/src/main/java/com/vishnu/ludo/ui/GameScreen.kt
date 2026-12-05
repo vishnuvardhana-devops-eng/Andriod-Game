@@ -108,7 +108,7 @@ fun GameScreen(vm: GameViewModel, soundOn: Boolean, onToggleSound: () -> Unit) {
         BannerPop(vm.banner, Modifier.fillMaxSize())
 
         if (state.phase == Phase.GAME_OVER) {
-            WinnerOverlay(state, isYou = vm::isYou, onPlayAgain = vm::restart, onHome = vm::quit)
+            WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, onPlayAgain = vm::restart, onHome = vm::quit)
         }
     }
 
@@ -191,7 +191,7 @@ fun RoundIcon(symbol: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, onPlayAgain: () -> Unit, onHome: () -> Unit) {
+private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: MatchResult?, onPlayAgain: () -> Unit, onHome: () -> Unit) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)) }
     val spin by rememberInfiniteTransition(label = "rays").animateFloat(
@@ -281,16 +281,17 @@ private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, onPlayAg
                 ) {
                     Text(medals[i], fontSize = 20.sp)
                     Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier.size(32.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Palette.of(c).light, Palette.of(c).dark))),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(p.avatar, fontSize = 17.sp) }
+                    PlayerAvatar(p, 34.dp, happy = i == 0)
                     Spacer(Modifier.width(10.dp))
                     Text(if (isYou(p)) "${p.name} (you)" else p.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("🏠 ${state.homeCount(c)}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            if (result != null && result.coins.total > 0) {
+                Spacer(Modifier.height(10.dp))
+                RewardStrip(result)
+            }
+            Spacer(Modifier.height(16.dp))
             GoldButton("PLAY AGAIN", onPlayAgain)
             Spacer(Modifier.height(6.dp))
             Text(
@@ -299,6 +300,38 @@ private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, onPlayAg
                 fontSize = 16.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onHome).padding(horizontal = 20.dp, vertical = 8.dp),
             )
+        }
+    }
+}
+
+/** Coins earned this match, counting up, with a breakdown. */
+@Composable
+private fun RewardStrip(result: MatchResult) {
+    val c = result.coins
+    val count = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(700)
+        count.animateTo(c.total.toFloat(), tween(1200))
+    }
+    val spin by rememberInfiniteTransition(label = "rewardCoin").animateFloat(0f, 1f, infiniteRepeatable(tween(1500)), label = "s")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0x33FFC83D), Color(0x11FFC83D))))
+            .border(1.dp, Palette.gold.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Coin(34.dp, spin = spin)
+            Spacer(Modifier.width(8.dp))
+            Text("+${formatCoins(count.value.toInt())}", color = Palette.gold, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (c.placement > 0) Text("Placement +${c.placement}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            if (c.captures > 0) Text("Captures +${c.captures}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            if (c.pawns > 0) Text("Pawns +${c.pawns}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
         }
     }
 }

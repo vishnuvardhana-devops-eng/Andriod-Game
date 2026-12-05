@@ -61,7 +61,6 @@ import com.vishnu.ludo.game.PlayerColor
 import com.vishnu.ludo.game.Ruleset
 import kotlinx.coroutines.delay
 
-private val BOT_NAMES = listOf("Aarav", "Diya", "Kabir")
 
 @Composable
 fun MenuScreen(
@@ -69,6 +68,9 @@ fun MenuScreen(
     soundOn: Boolean,
     onToggleSound: () -> Unit,
     onOpenProfile: () -> Unit,
+    economy: EconomyStore? = null,
+    onOpenShop: () -> Unit = {},
+    onOpenDaily: () -> Unit = {},
     onStart: (GameMode, List<Player>, Ruleset) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
@@ -85,6 +87,12 @@ fun MenuScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (profile != null) ProfileChip(profile, onOpenProfile)
                 Spacer(Modifier.weight(1f))
+                if (economy != null) {
+                    CoinPill(economy.coins, onClick = onOpenShop)
+                    Spacer(Modifier.width(8.dp))
+                    GiftButton(available = remember(economy.dailyVersion) { economy.daily().available }, onClick = onOpenDaily)
+                    Spacer(Modifier.width(8.dp))
+                }
                 RoundIcon(if (soundOn) "🔊" else "🔇", onToggleSound)
             }
             Spacer(Modifier.weight(0.5f))
@@ -104,7 +112,12 @@ fun MenuScreen(
                         Spacer(Modifier.height(14.dp))
                         EntranceSlide(1) { MenuButton("PASS & PLAY", "👥", Palette.blue) { mode = GameMode.PASS_AND_PLAY } }
                         Spacer(Modifier.height(14.dp))
-                        EntranceSlide(2) { MenuButton("MY PROFILE", "🏆", Palette.red, onOpenProfile) }
+                        EntranceSlide(2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.weight(1f)) { MenuButton("SHOP", "🛍️", Tone(Color(0xFFB07BFF), Color(0xFFD6B8FF), Color(0xFF5B2BB8)), onOpenShop) }
+                                Box(Modifier.weight(1f)) { MenuButton("PROFILE", "🏆", Palette.red, onOpenProfile) }
+                            }
+                        }
                     }
                 } else {
                     Setup(
@@ -123,7 +136,7 @@ fun MenuScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("v1.0 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
+            Text("v1.1 · Made in India 🇮🇳", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp)
         }
     }
 }
@@ -156,7 +169,12 @@ fun buildPlayers(
     val pnpAvatars = listOf("🦁", "🐯", "🦊", "🐼")
     return all.filter { it in seats }.map { c ->
         if (mode == GameMode.VS_COMPUTER) {
-            if (c == myColor) Player(c, myName, isBot = false, avatar = myAvatar) else Player(c, BOT_NAMES[bot++], isBot = true)
+            if (c == myColor) {
+                Player(c, myName, isBot = false, avatar = myAvatar)
+            } else {
+                val persona = Persona.entries[bot++]
+                Player(c, persona.displayName, isBot = true, avatar = persona.key)
+            }
         } else {
             val n = human++
             Player(c, "Player ${n + 1}", isBot = false, avatar = pnpAvatars[n])
@@ -426,4 +444,26 @@ private fun Setup(
 private fun SectionLabel(text: String) {
     Text(text.uppercase(), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
     Spacer(Modifier.height(8.dp))
+}
+
+/** Gift box that wiggles and shows a red dot while today's reward is waiting. */
+@Composable
+private fun GiftButton(available: Boolean, onClick: () -> Unit) {
+    val wiggle by rememberInfiniteTransition(label = "gift").animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "w",
+    )
+    Box {
+        Box(
+            Modifier
+                .size(40.dp)
+                .graphicsLayer { rotationZ = if (available) wiggle * 12f else 0f }
+                .clip(CircleShape)
+                .background(if (available) Brush.verticalGradient(listOf(Color(0xFFFF7A9C), Color(0xFFE0457B))) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f))))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text("🎁", fontSize = 20.sp) }
+        if (available) {
+            Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Color(0xFFFF2D2D)).border(2.dp, Color.White, CircleShape))
+        }
+    }
 }

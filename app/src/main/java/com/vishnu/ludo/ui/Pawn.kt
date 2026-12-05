@@ -27,6 +27,17 @@ fun DrawScope.drawPawn(base: Offset, u: Float, tone: Tone, scale: Float = 1f, li
         size = Size(shadowW, 0.16f * s),
     )
 
+    // Pedestal disc the pin stands on, like a real board-game piece.
+    val discW = 0.56f * s
+    val discH = 0.2f * s
+    drawOval(tone.dark, topLeft = Offset(tip.x - discW / 2, tip.y - discH / 2 + 0.04f * s), size = Size(discW, discH))
+    drawOval(
+        Brush.linearGradient(listOf(tone.light, tone.base), start = Offset(tip.x - discW / 2, tip.y), end = Offset(tip.x + discW / 2, tip.y)),
+        topLeft = Offset(tip.x - discW / 2, tip.y - discH / 2),
+        size = Size(discW, discH),
+    )
+    drawOval(Color.White.copy(alpha = 0.6f), topLeft = Offset(tip.x - discW / 2, tip.y - discH / 2), size = Size(discW, discH), style = Stroke(0.025f * s))
+
     val body = Path().apply {
         moveTo(tip.x, tip.y)
         cubicTo(tip.x - r * 0.35f, tip.y - (tip.y - head.y) * 0.45f, head.x - r, head.y + r * 0.75f, head.x - r, head.y)

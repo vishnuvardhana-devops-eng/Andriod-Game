@@ -29,14 +29,24 @@ import com.vishnu.ludo.ui.Palette
 import com.vishnu.ludo.ui.ProfileScreen
 import com.vishnu.ludo.ui.ProfileStore
 import com.vishnu.ludo.ui.SoundFx
+import com.vishnu.ludo.ui.EconomyStore
+import com.vishnu.ludo.ui.ShopScreen
+import com.vishnu.ludo.ui.DailyRewardDialog
+import com.vishnu.ludo.ui.LocalDiceSkin
+import com.vishnu.ludo.ui.LocalBoardTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 
-private enum class Screen { MENU, PROFILE, GAME }
+private enum class Screen { MENU, PROFILE, SHOP, GAME }
 
 class MainActivity : ComponentActivity() {
 
     private val vm: GameViewModel by viewModels()
     private lateinit var sound: SoundFx
     private lateinit var profile: ProfileStore
+    private lateinit var economy: EconomyStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -44,12 +54,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         sound = SoundFx(this)
         profile = ProfileStore(this)
-        vm.onMatchFinished = { profile.record(it) }
+        economy = EconomyStore(this)
+        vm.onMatchFinished = {
+            profile.record(it)
+            economy.add(it.coins.total)
+        }
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
 
         setContent {
             var soundOn by rememberSaveable { mutableStateOf(prefs.getBoolean("sound", true)) }
             var showProfile by rememberSaveable { mutableStateOf(false) }
+            var showShop by rememberSaveable { mutableStateOf(false) }
+            // Pop the daily calendar automatically once per launch when a reward is waiting.
+            var showDaily by rememberSaveable { mutableStateOf(economy.daily().available) }
             val toggle = {
                 soundOn = !soundOn
                 prefs.edit().putBoolean("sound", soundOn).apply()
@@ -59,11 +76,14 @@ class MainActivity : ComponentActivity() {
 
             val screen = when {
                 vm.state != null -> Screen.GAME
+                showShop -> Screen.SHOP
                 showProfile -> Screen.PROFILE
                 else -> Screen.MENU
             }
 
+            CompositionLocalProvider(LocalDiceSkin provides economy.dice, LocalBoardTheme provides economy.board) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Palette.gold)) {
+              Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = {
@@ -71,9 +91,9 @@ class MainActivity : ComponentActivity() {
                             targetState == Screen.GAME ->
                                 (scaleIn(tween(450), initialScale = 0.85f) + fadeIn(tween(350))) togetherWith
                                     (scaleOut(tween(350), targetScale = 1.1f) + fadeOut(tween(300)))
-                            targetState == Screen.PROFILE ->
+                            targetState == Screen.PROFILE || targetState == Screen.SHOP ->
                                 slideInHorizontally(tween(380)) { it } togetherWith slideOutHorizontally(tween(380)) { -it / 3 } + fadeOut()
-                            initialState == Screen.PROFILE ->
+                            initialState == Screen.PROFILE || initialState == Screen.SHOP ->
                                 slideInHorizontally(tween(380)) { -it / 3 } + fadeIn() togetherWith slideOutHorizontally(tween(380)) { it }
                             else -> fadeIn(tween(400)) togetherWith fadeOut(tween(300))
                         }
@@ -86,14 +106,24 @@ class MainActivity : ComponentActivity() {
                             soundOn = soundOn,
                             onToggleSound = toggle,
                             onOpenProfile = { showProfile = true },
+                            economy = economy,
+                            onOpenShop = { showShop = true },
+                            onOpenDaily = { showDaily = true },
                         ) { mode, players, ruleset ->
                             showProfile = false
+                            showShop = false
                             vm.start(mode, players, ruleset)
                         }
                         Screen.PROFILE -> ProfileScreen(profile) { showProfile = false }
+                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
                         Screen.GAME -> GameScreen(vm, soundOn, toggle)
                     }
                 }
+                if (showDaily && screen == Screen.MENU) {
+                    DailyRewardDialog(economy) { showDaily = false }
+                }
+              }
+            }
             }
         }
     }

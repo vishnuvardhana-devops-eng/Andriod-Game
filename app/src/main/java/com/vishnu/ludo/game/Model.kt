@@ -25,7 +25,7 @@ data class Player(
     val name: String,
     val isBot: Boolean,
     /** Emoji avatar shown in the player panel. */
-    val avatar: String = if (isBot) "🤖" else "😎",
+    val avatar: String = if (isBot) "bot:aarav" else "😎",
 )
 
 data class Token(

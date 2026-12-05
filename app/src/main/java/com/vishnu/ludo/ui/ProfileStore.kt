@@ -29,6 +29,8 @@ data class MatchResult(
     val ruleset: Ruleset,
 ) {
     val won: Boolean get() = rank == 1
+    val coins: com.vishnu.ludo.game.Rewards.MatchCoins
+        get() = com.vishnu.ludo.game.Rewards.forMatch(rank, players, captures, pawnsHome, ruleset)
 }
 
 /**

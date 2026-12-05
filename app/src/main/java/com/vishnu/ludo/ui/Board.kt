@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import com.vishnu.ludo.game.BoardGeometry
 import com.vishnu.ludo.game.BoardGeometry.GRID
@@ -63,6 +64,7 @@ fun LudoBoard(
         }
     }
 
+    val theme = LocalBoardTheme.current
     // Fan out tokens that share a square so every one stays visible and tappable.
     val groups = state.tokens.filter { !it.inYard }.groupBy { BoardGeometry.squareKey(it) }
     val targets = state.tokens.map { t ->
@@ -109,7 +111,7 @@ fun LudoBoard(
             .aspectRatio(1f)
             .drawWithCache {
                 val u = size.width / (GRID + FRAME * 2)
-                onDrawBehind { drawBoard(u, Offset(FRAME * u, FRAME * u), turns) }
+                onDrawBehind { drawBoard(u, Offset(FRAME * u, FRAME * u), turns, theme) }
             }
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
@@ -173,28 +175,46 @@ fun LudoBoard(
 }
 
 /** Static board artwork. Cached by drawWithCache, so it is only rebuilt when the size changes. */
-private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int) {
+private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int, theme: BoardTheme) {
     val full = size.width
-    // Frame with a soft drop shadow.
-    drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(0f, u * 0.12f), size = Size(full, full), cornerRadius = CornerRadius(u * 0.6f))
+    val corner = CornerRadius(u * 0.6f)
+    // Ground shadow and the board's visible thickness, so it reads as a solid 3D slab on the table.
+    drawRoundRect(Color.Black.copy(alpha = 0.22f), topLeft = Offset(-u * 0.1f, u * 0.62f), size = Size(full + u * 0.2f, full), cornerRadius = corner)
+    drawRoundRect(Color.Black.copy(alpha = 0.3f), topLeft = Offset(0f, u * 0.45f), size = Size(full, full), cornerRadius = corner)
     drawRoundRect(
-        Brush.linearGradient(listOf(Color(0xFFFFE9A3), Palette.gold, Palette.goldDark, Palette.gold, Color(0xFFFFE9A3)), start = Offset.Zero, end = Offset(full, full)),
+        Brush.verticalGradient(listOf(theme.frameEdge, lerp(theme.frameEdge, Color.Black, 0.45f)), startY = full * 0.6f, endY = full + u * 0.35f),
+        topLeft = Offset(0f, u * 0.35f),
         size = Size(full, full),
-        cornerRadius = CornerRadius(u * 0.6f),
+        cornerRadius = corner,
+    )
+    // Top face of the frame.
+    drawRoundRect(
+        Brush.linearGradient(theme.frame, start = Offset.Zero, end = Offset(full, full)),
+        size = Size(full, full),
+        cornerRadius = corner,
+    )
+    // Bevel: bright top-left edge, dark inner groove.
+    drawRoundRect(
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), Color.Transparent, Color.Black.copy(alpha = 0.25f)), start = Offset.Zero, end = Offset(full, full)),
+        size = Size(full, full),
+        cornerRadius = corner,
+        style = Stroke(u * 0.07f),
     )
     drawRoundRect(
-        Color(0xFF7A4A00).copy(alpha = 0.6f),
+        theme.frameEdge.copy(alpha = 0.65f),
         topLeft = Offset(u * 0.12f, u * 0.12f),
         size = Size(full - u * 0.24f, full - u * 0.24f),
         cornerRadius = CornerRadius(u * 0.45f),
         style = Stroke(u * 0.05f),
     )
-    drawRect(Color.White, topLeft = o, size = Size(GRID * u, GRID * u))
-    rotate(90f * turns, pivot = Offset(full / 2, full / 2)) { drawGrid(u, o) }
+    // Inset shadow where the playing surface sinks into the frame.
+    drawRect(Color.Black.copy(alpha = 0.35f), topLeft = o - Offset(u * 0.04f, u * 0.04f), size = Size(GRID * u + u * 0.08f, GRID * u + u * 0.08f))
+    drawRect(theme.cell, topLeft = o, size = Size(GRID * u, GRID * u))
+    rotate(90f * turns, pivot = Offset(full / 2, full / 2)) { drawGrid(u, o, theme) }
 }
 
 /** Yards, track, home paths and centre, drawn in Red-top-left orientation (the caller rotates it). */
-private fun DrawScope.drawGrid(u: Float, o: Offset) {
+private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
 
     fun cell(c: Int, r: Int) = Offset(o.x + c * u, o.y + r * u)
     val line = Palette.boardLine
@@ -222,7 +242,14 @@ private fun DrawScope.drawGrid(u: Float, o: Offset) {
         // Inner white court with a subtle shadow.
         val inner = tl + Offset(0.75f * u, 0.75f * u)
         drawRoundRect(Color.Black.copy(alpha = 0.18f), topLeft = inner + Offset(0f, 0.08f * u), size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))
-        drawRoundRect(Color.White, topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))
+        drawRoundRect(
+            Brush.linearGradient(listOf(Color.White, theme.cell, Color(0xFFE6E2F0)), start = inner, end = inner + Offset(4.5f * u, 4.5f * u)),
+            topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u),
+        )
+        drawRoundRect(
+            Brush.linearGradient(listOf(Color.White, Color.Transparent, Color.Black.copy(alpha = 0.15f)), start = inner, end = inner + Offset(4.5f * u, 4.5f * u)),
+            topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u), style = Stroke(0.08f * u),
+        )
         // Four pockets where pawns wait.
         for ((dx, dy) in BoardGeometry.YARD_SPOTS) {
             val c = tl + Offset(dx * u, dy * u)
@@ -232,7 +259,12 @@ private fun DrawScope.drawGrid(u: Float, o: Offset) {
                 radius = 0.62f * u,
                 center = c,
             )
-            drawCircle(Color.Black.copy(alpha = 0.12f), radius = 0.62f * u, center = c, style = Stroke(0.05f * u))
+            // Recessed look: shade the top inside edge, light the bottom lip.
+            drawCircle(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent), startY = c.y - 0.62f * u, endY = c.y + 0.1f * u),
+                radius = 0.62f * u, center = c,
+            )
+            drawArc(Color.White.copy(alpha = 0.6f), 20f, 140f, false, topLeft = c - Offset(0.62f * u, 0.62f * u), size = Size(1.24f * u, 1.24f * u), style = Stroke(0.05f * u))
         }
         drawRect(tone.dark, topLeft = tl, size = Size(6 * u, 6 * u), style = Stroke(lineW))
     }
@@ -241,7 +273,11 @@ private fun DrawScope.drawGrid(u: Float, o: Offset) {
     BoardGeometry.TRACK.forEachIndexed { g, c ->
         val tl = cell(c.col, c.row)
         val startOwner = PlayerColor.entries.firstOrNull { it.startIndex == g }
-        if (startOwner != null) drawRect(Palette.of(startOwner).base, topLeft = tl, size = Size(u, u))
+        if (startOwner != null) {
+            drawRect(Brush.linearGradient(listOf(Palette.of(startOwner).light, Palette.of(startOwner).base), start = tl, end = tl + Offset(u, u)), topLeft = tl, size = Size(u, u))
+        } else {
+            drawRect(Brush.verticalGradient(listOf(theme.cell, lerp(theme.cell, Color(0xFFDAD6E6), 0.5f)), startY = tl.y, endY = tl.y + u), topLeft = tl, size = Size(u, u))
+        }
         drawRect(line, topLeft = tl, size = Size(u, u), style = Stroke(lineW))
         val center = tl + Offset(u / 2, u / 2)
         if (LudoEngine.isSafe(g)) {
@@ -295,8 +331,31 @@ private fun DrawScope.drawGrid(u: Float, o: Offset) {
     tri(tl, tr, Palette.green)
     tri(tr, br, Palette.yellow)
     tri(bl, br, Palette.blue)
-    drawCircle(Color.White.copy(alpha = 0.85f), radius = 0.32f * u, center = mid)
-    drawPath(starPath(mid, 0.22f * u), Palette.gold)
+    drawGem(mid, 0.55f * u)
 
     drawRect(Palette.boardFrame.copy(alpha = 0.6f), topLeft = o, size = Size(GRID * u, GRID * u), style = Stroke(lineW * 2))
+}
+
+/** Faceted golden gem in the centre of the board. */
+private fun DrawScope.drawGem(c: Offset, r: Float) {
+    val sides = 8
+    fun pt(i: Int, rad: Float): Offset {
+        val a = Math.toRadians(-90.0 + i * 360.0 / sides + 22.5)
+        return Offset(c.x + rad * kotlin.math.cos(a).toFloat(), c.y + rad * kotlin.math.sin(a).toFloat())
+    }
+    drawCircle(Color.Black.copy(alpha = 0.3f), radius = r * 1.02f, center = c + Offset(0f, r * 0.18f))
+    for (i in 0 until sides) {
+        val facet = Path().apply {
+            val a = pt(i, r); val b = pt(i + 1, r); val d = pt(i + 1, r * 0.55f); val e = pt(i, r * 0.55f)
+            moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(d.x, d.y); lineTo(e.x, e.y); close()
+        }
+        val shade = 0.5f + 0.5f * kotlin.math.cos(Math.toRadians(i * 45.0 - 135.0)).toFloat()
+        drawPath(facet, lerp(Palette.goldDark, Color(0xFFFFF4C2), shade))
+    }
+    val table = Path().apply {
+        for (i in 0..sides) { val p = pt(i, r * 0.55f); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+        close()
+    }
+    drawPath(table, Brush.linearGradient(listOf(Color(0xFFFFF7D6), Palette.gold, Palette.goldDark), start = c - Offset(r, r), end = c + Offset(r, r)))
+    drawPath(starPath(c - Offset(r * 0.18f, r * 0.2f), r * 0.16f, r * 0.05f), Color.White.copy(alpha = 0.9f))
 }
