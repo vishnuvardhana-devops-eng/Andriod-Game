@@ -22,13 +22,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -36,7 +36,7 @@ jobs:
 
       - name: Image tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}   # lower-cased automatically
           tags: |
@@ -62,7 +62,7 @@ jobs:
       # Builds inside Docker: unit tests, release APK, Play Store bundle (AAB), test-ads APK.
       # Exports the files to out/ for the artifacts and the release below.
       - name: Build app
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: apk
@@ -81,7 +81,7 @@ jobs:
       # Reuses the cached build above for the small download-server image.
       - name: Push download-server image
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -103,18 +103,18 @@ jobs:
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
           "$APKSIGNER" verify --print-certs out/ludo-masti.apk | grep -E "DN|SHA-1|SHA-256" || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ludo-masti-apk
           path: out/ludo-masti.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ludo-masti-test-ads-apk
           path: out/ludo-masti-test-ads.apk
 
       # The Play Store upload file (Android App Bundle), signed with the upload key.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ludo-masti-playstore-aab
           path: out/ludo-masti-playstore.aab
@@ -150,7 +150,7 @@ jobs:
       SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Deploy database rules
         run: |
           if [ -z "$SA" ] || [ -z "$GS" ]; then
