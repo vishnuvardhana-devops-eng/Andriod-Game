@@ -163,10 +163,11 @@ fun WelcomeScreen(auth: AuthManager) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("LUDO MASTI", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 30.sp, letterSpacing = 4.sp)
-            Spacer(Modifier.height(18.dp))
+            Hero(0.85f)
+            Spacer(Modifier.height(22.dp))
             SignIn(
                 auth,
+                showIcon = false,
                 title = "Welcome! Let's get you in",
                 subtitle = "New here? Signing in creates your account.",
             )
@@ -179,11 +180,14 @@ private fun SignIn(
     auth: AuthManager,
     title: String = "Play Ludo with friends",
     subtitle: String = "Sign in so your friends can find you in rooms",
+    showIcon: Boolean = true,
 ) {
     val activity = androidx.activity.compose.LocalActivity.current ?: return
     val scope = rememberCoroutineScope()
-    AppIcon(96.dp)
-    Spacer(Modifier.height(14.dp))
+    if (showIcon) {
+        AppIcon(96.dp)
+        Spacer(Modifier.height(14.dp))
+    }
     Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, textAlign = TextAlign.Center)
     Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center)
     Spacer(Modifier.height(20.dp))

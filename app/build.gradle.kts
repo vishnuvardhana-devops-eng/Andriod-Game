@@ -35,7 +35,7 @@ android {
         targetSdk = 36
         // CI passes VERSION_CODE (grows with every build) so every bundle can be uploaded to Play.
         versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 10).coerceAtLeast(10)
-        versionName = "1.5.0"
+        versionName = "1.6.0"
 
         // AdMob. Real IDs live in gradle.properties (admob.appId, admob.rewardedId, admob.interstitialId,
         // admob.bannerId). Missing IDs fall back to Google's test ads (the banner is hidden instead).
@@ -96,6 +96,11 @@ android {
         unitTests.all { test ->
             System.getenv("ROBOLECTRIC_REPO_URL")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             test.jvmArgs("-Dhttp.nonProxyHosts=127.0.0.1|localhost")
+            // -Pscreenshots renders the main screens to app/build/screenshots (ScreenshotTest).
+            if (project.hasProperty("screenshots")) {
+                test.systemProperty("screenshots", "true")
+                test.systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+            }
             // Firebase emulator tests need `firebase emulators:start --only database,auth --project demo-ludo`.
             if (!project.hasProperty("emulatorTests")) test.exclude("**/*EmulatorTest*")
         }

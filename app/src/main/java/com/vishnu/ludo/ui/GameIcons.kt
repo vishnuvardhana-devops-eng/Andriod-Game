@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Hand-drawn icon set for the menus, so the UI doesn't depend on how each phone renders emoji. */
-enum class GameIcon { GLOBE, ROBOT, PAWNS, BAG, TROPHY, SOUND_ON, SOUND_OFF, GIFT, PLAY, BACK }
+enum class GameIcon { GLOBE, ROBOT, PAWNS, BAG, TROPHY, SOUND_ON, SOUND_OFF, GIFT, PLAY, BACK, WHEEL, TARGET, VIDEO }
 
 @Composable
 fun GameIconView(icon: GameIcon, size: Dp, tint: Color = Color.White, modifier: Modifier = Modifier) {
@@ -118,6 +118,32 @@ private fun DrawScope.drawIcon(icon: GameIcon, c: Color) {
         GameIcon.PLAY -> {
             val tri = Path().apply { moveTo(0.28f * w, 0.14f * w); lineTo(0.86f * w, 0.5f * w); lineTo(0.28f * w, 0.86f * w); close() }
             drawPath(tri, c)
+        }
+        GameIcon.WHEEL -> {
+            drawCircle(c, radius = 0.4f * w, center = o(0.5f, 0.52f), style = line)
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val end = o(0.5f + 0.36f * kotlin.math.cos(a).toFloat(), 0.52f + 0.36f * kotlin.math.sin(a).toFloat())
+                drawLine(c, o(0.5f, 0.52f), end, strokeWidth = line.width * 0.6f, cap = StrokeCap.Round)
+            }
+            drawCircle(c, radius = 0.1f * w, center = o(0.5f, 0.52f))
+            val pin = Path().apply { moveTo(0.4f * w, 0.02f * w); lineTo(0.6f * w, 0.02f * w); lineTo(0.5f * w, 0.2f * w); close() }
+            drawPath(pin, c)
+        }
+        GameIcon.TARGET -> {
+            drawCircle(c, radius = 0.4f * w, center = o(0.46f, 0.54f), style = line)
+            drawCircle(c, radius = 0.22f * w, center = o(0.46f, 0.54f), style = line)
+            drawCircle(c, radius = 0.07f * w, center = o(0.46f, 0.54f))
+            drawLine(c, o(0.46f, 0.54f), o(0.84f, 0.16f), strokeWidth = line.width, cap = StrokeCap.Round)
+            drawLine(c, o(0.84f, 0.16f), o(0.84f, 0.04f), strokeWidth = line.width, cap = StrokeCap.Round)
+            drawLine(c, o(0.84f, 0.16f), o(0.96f, 0.16f), strokeWidth = line.width, cap = StrokeCap.Round)
+        }
+        GameIcon.VIDEO -> {
+            drawRoundRect(c, topLeft = o(0.06f, 0.24f), size = sz(0.62f, 0.52f), cornerRadius = CornerRadius(0.1f * w))
+            val lens = Path().apply { moveTo(0.7f * w, 0.42f * w); lineTo(0.94f * w, 0.28f * w); lineTo(0.94f * w, 0.72f * w); lineTo(0.7f * w, 0.58f * w); close() }
+            drawPath(lens, c)
+            val tri = Path().apply { moveTo(0.28f * w, 0.36f * w); lineTo(0.5f * w, 0.5f * w); lineTo(0.28f * w, 0.64f * w); close() }
+            drawPath(tri, Color.Black.copy(alpha = 0.4f))
         }
         GameIcon.BACK -> {
             drawLine(c, o(0.78f, 0.5f), o(0.24f, 0.5f), strokeWidth = line.width, cap = StrokeCap.Round)

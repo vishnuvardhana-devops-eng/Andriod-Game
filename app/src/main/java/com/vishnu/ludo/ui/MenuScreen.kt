@@ -23,6 +23,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,6 +82,8 @@ fun MenuScreen(
     onOpenOnline: () -> Unit = {},
     freeCoins: Int? = null,
     onWatchAd: () -> Unit = {},
+    onOpenSpin: () -> Unit = {},
+    onOpenMissions: () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     onStart: (GameMode, List<Player>, Ruleset) -> Unit,
 ) {
@@ -83,107 +91,270 @@ fun MenuScreen(
     var count by rememberSaveable { mutableIntStateOf(4) }
     var myColor by rememberSaveable { mutableStateOf(PlayerColor.RED) }
     var ruleset by rememberSaveable { mutableStateOf(Ruleset.CLASSIC) }
+    // Short phones get slightly shorter cards so everything fits without scrolling.
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 720
 
     Box(Modifier.fillMaxSize()) {
         AnimatedBackground(Modifier.fillMaxSize())
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (profile != null) ProfileChip(profile, onOpenProfile)
-                Spacer(Modifier.weight(1f))
-                if (economy != null) {
-                    CoinPill(economy.coins, onClick = onOpenShop)
-                    Spacer(Modifier.width(8.dp))
-                    GiftButton(available = remember(economy.dailyVersion) { economy.daily().available }, onClick = onOpenDaily)
-                    Spacer(Modifier.width(8.dp))
-                    if (freeCoins != null) {
-                        FreeCoinsButton(freeCoins, onWatchAd)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                }
-                GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
-            }
-            // The setup panel needs the room the big logo takes, so the logo shrinks away while it is open.
-            androidx.compose.animation.AnimatedVisibility(
-                visible = mode == null,
-                modifier = Modifier.weight(1f, fill = false),
-                enter = fadeIn() + androidx.compose.animation.expandVertically(),
-                exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(18.dp))
-                    Hero()
-                    Spacer(Modifier.height(22.dp))
-                }
-            }
-            if (mode != null) Spacer(Modifier.height(10.dp))
+                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop)
 
-            // System back closes the setup panel instead of leaving the app.
-            androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
+                // System back closes the setup panel instead of leaving the app.
+                androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
 
-            AnimatedContent(
-                targetState = mode,
-                modifier = Modifier.weight(1f, fill = false),
-                transitionSpec = {
-                    (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut())
-                },
-                label = "menu",
-            ) { m ->
-                if (m == null) {
-                    Column {
-                        EntranceSlide(0) {
-                            RoyalBanner(
-                                title = "PLAY WITH FRIENDS",
-                                subtitle = "Create a room · invite with a code",
-                                icon = GameIcon.GLOBE,
-                                jewel = Jewel.RUBY,
-                                onClick = onOpenOnline,
+                AnimatedContent(
+                    targetState = mode,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        (slideInVertically { it / 4 } + fadeIn()) togetherWith (slideOutVertically { -it / 4 } + fadeOut())
+                    },
+                    label = "menu",
+                ) { m ->
+                    if (m == null) {
+                        Column(Modifier.fillMaxSize()) {
+                            HeroArea(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                dailyReady = economy != null && remember(economy.dailyVersion) { economy.daily().available },
+                                spinReady = economy != null && remember(economy.extrasVersion) { economy.spinState().freeAvailable },
+                                missionBadge = if (economy == null) 0 else remember(economy.extrasVersion) { economy.missionsToCollect() },
+                                freeCoins = freeCoins,
+                                showExtras = economy != null,
+                                onOpenDaily = onOpenDaily,
+                                onOpenSpin = onOpenSpin,
+                                onOpenMissions = onOpenMissions,
+                                onWatchAd = onWatchAd,
+                            )
+                            MainButtons(
+                                compact = compact,
+                                onOpenOnline = onOpenOnline,
+                                onVsComputer = { mode = GameMode.VS_COMPUTER },
+                                onPassAndPlay = { mode = GameMode.PASS_AND_PLAY },
+                                onOpenShop = onOpenShop,
+                                onOpenProfile = onOpenProfile,
                             )
                         }
-                        Spacer(Modifier.height(14.dp))
-                        EntranceSlide(1) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RoyalTile("VS COMPUTER", "Aarav, Diya, Kabir", GameIcon.ROBOT, Jewel.EMERALD, Modifier.weight(1f)) { mode = GameMode.VS_COMPUTER }
-                                RoyalTile("PASS & PLAY", "2–4 on one phone", GameIcon.PAWNS, Jewel.SAPPHIRE, Modifier.weight(1f)) { mode = GameMode.PASS_AND_PLAY }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        EntranceSlide(2) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RoyalPill("SHOP", GameIcon.BAG, Jewel.AMETHYST, Modifier.weight(1f), onClick = onOpenShop)
-                                RoyalPill("PROFILE", GameIcon.TROPHY, Jewel.AMBER, Modifier.weight(1f), onClick = onOpenProfile)
-                            }
+                    } else {
+                        Box(Modifier.fillMaxSize().padding(top = 10.dp), contentAlignment = Alignment.TopCenter) {
+                            Setup(
+                                mode = m,
+                                count = count,
+                                onCount = { count = it },
+                                myColor = myColor,
+                                onColor = { myColor = it },
+                                ruleset = ruleset,
+                                onRuleset = { ruleset = it },
+                                onBack = { mode = null },
+                                onStart = {
+                                    val chosen = m
+                                    mode = null
+                                    onStart(chosen, buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
+                                },
+                            )
                         }
                     }
-                } else {
-                    Setup(
-                        mode = m,
-                        count = count,
-                        onCount = { count = it },
-                        myColor = myColor,
-                        onColor = { myColor = it },
-                        ruleset = ruleset,
-                        onRuleset = { ruleset = it },
-                        onBack = { mode = null },
-                        onStart = {
-                            val chosen = m
-                            mode = null
-                            onStart(chosen, buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
-                        },
-                    )
                 }
+                Text(
+                    "v${com.vishnu.ludo.BuildConfig.VERSION_NAME} · Made in India",
+                    color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
             }
-            Spacer(Modifier.weight(0.01f))
-            Spacer(Modifier.height(8.dp))
-            Text("v${com.vishnu.ludo.BuildConfig.VERSION_NAME} · Made in India", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, letterSpacing = 1.sp)
+            // The banner sits flush on the bottom edge, above the navigation bar.
             if (bottomBar != null) {
-                Spacer(Modifier.height(6.dp))
-                bottomBar()
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    contentAlignment = Alignment.Center,
+                ) { bottomBar() }
+            } else {
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
             }
         }
     }
+}
+
+/** Profile on the left; coins and sound on the right. The profile chip gives way first on narrow phones. */
+@Composable
+private fun TopBar(
+    profile: ProfileStore?,
+    economy: EconomyStore?,
+    soundOn: Boolean,
+    onToggleSound: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenShop: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (profile != null) ProfileChip(profile, onOpenProfile)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (economy != null) {
+            CoinPill(economy.coins, onClick = onOpenShop)
+            Spacer(Modifier.width(8.dp))
+        }
+        GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
+    }
+}
+
+/**
+ * Logo and title, scaled to the room left between the top bar and the buttons, with the reward buttons on
+ * rails down both sides (Daily gift and Lucky Spin on the left, Missions and free-coin video on the right).
+ */
+@Composable
+private fun HeroArea(
+    modifier: Modifier,
+    dailyReady: Boolean,
+    spinReady: Boolean,
+    missionBadge: Int,
+    freeCoins: Int?,
+    showExtras: Boolean,
+    onOpenDaily: () -> Unit,
+    onOpenSpin: () -> Unit,
+    onOpenMissions: () -> Unit,
+    onWatchAd: () -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        val scale = ((maxHeight.value - 12f) / 300f).coerceIn(0.4f, 1f)
+        val rail = if (maxHeight < 220.dp) 46.dp else 54.dp
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Hero(scale) }
+        if (showExtras) {
+            Column(Modifier.align(Alignment.TopStart).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EntranceSlide(0) { RailButton("DAILY", GameIcon.GIFT, Jewel.RUBY, rail, badge = if (dailyReady) -1 else 0, motion = RailMotion.WIGGLE.takeIf { dailyReady }, onClick = onOpenDaily) }
+                EntranceSlide(1) { RailButton("SPIN", GameIcon.WHEEL, Jewel.AMETHYST, rail, badge = if (spinReady) -1 else 0, motion = RailMotion.SPIN.takeIf { spinReady }, onClick = onOpenSpin) }
+            }
+            Column(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EntranceSlide(0) { RailButton("MISSIONS", GameIcon.TARGET, Jewel.SAPPHIRE, rail, badge = missionBadge, motion = RailMotion.BOUNCE.takeIf { missionBadge > 0 }, onClick = onOpenMissions) }
+                if (freeCoins != null) {
+                    EntranceSlide(1) { RailButton("+$freeCoins", GameIcon.VIDEO, Jewel.EMERALD, rail, badge = 0, motion = RailMotion.PULSE, onClick = onWatchAd) }
+                }
+            }
+        }
+    }
+}
+
+private enum class RailMotion { WIGGLE, SPIN, BOUNCE, PULSE }
+
+/** Round jewel button with a gold rim, a label tag across its foot and an optional red badge (-1 = dot). */
+@Composable
+private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androidx.compose.ui.unit.Dp, badge: Int, motion: RailMotion?, onClick: () -> Unit) {
+    val t by rememberInfiniteTransition(label = "rail").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(if (motion == RailMotion.SPIN) 2600 else 900, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "t",
+    )
+    val wave = kotlin.math.sin(t * 2 * Math.PI).toFloat()
+    Box(Modifier.width(size + 14.dp).clickable(
+        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+        indication = null,
+        onClick = onClick,
+    ), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer {
+                    when (motion) {
+                        RailMotion.WIGGLE -> rotationZ = if (t < 0.5f) wave * 12f else 0f
+                        RailMotion.BOUNCE -> translationY = -kotlin.math.abs(wave) * 5.dp.toPx()
+                        RailMotion.PULSE -> { val k = 1f + 0.06f * wave; scaleX = k; scaleY = k }
+                        else -> {}
+                    }
+                }
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.gold, Palette.goldDark)))
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(jewel.light, jewel.deep, jewel.ledge))),
+            contentAlignment = Alignment.Center,
+        ) {
+            GameIconView(icon, size * 0.5f, modifier = Modifier.graphicsLayer { if (motion == RailMotion.SPIN) rotationZ = t * 360f })
+            // Glossy highlight.
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(width = size * 0.6f, height = size * 0.22f).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)))
+        }
+        Text(
+            label,
+            color = Color.White,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.3.sp,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(top = size - 9.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(listOf(jewel.deep, jewel.ledge)))
+                .border(1.dp, Palette.gold, RoundedCornerShape(50))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+        if (badge != 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(if (badge > 0) 18.dp else 13.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF2D2D))
+                    .border(2.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { if (badge > 0) Text("$badge", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black) }
+        }
+    }
+}
+
+@Composable
+private fun MainButtons(
+    compact: Boolean,
+    onOpenOnline: () -> Unit,
+    onVsComputer: () -> Unit,
+    onPassAndPlay: () -> Unit,
+    onOpenShop: () -> Unit,
+    onOpenProfile: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        EntranceSlide(0) {
+            RoyalBanner(
+                title = "PLAY WITH FRIENDS",
+                subtitle = "Create a room · invite with a code",
+                icon = GameIcon.GLOBE,
+                jewel = Jewel.RUBY,
+                height = if (compact) 74.dp else 84.dp,
+                onClick = onOpenOnline,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        EntranceSlide(1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RoyalTile("VS COMPUTER", "Aarav, Diya, Kabir", GameIcon.ROBOT, Jewel.EMERALD, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onVsComputer)
+                RoyalTile("PASS & PLAY", "2–4 on one phone", GameIcon.PAWNS, Jewel.SAPPHIRE, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onPassAndPlay)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        EntranceSlide(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RoyalPill("SHOP", GameIcon.BAG, Jewel.AMETHYST, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenShop)
+                RoyalPill("PROFILE", GameIcon.TROPHY, Jewel.AMBER, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenProfile)
+            }
+        }
+    }
+}
+
+/** Single-line text that shrinks to fit its width instead of being cut off. */
+@Composable
+fun FitText(text: String, style: TextStyle, maxSize: androidx.compose.ui.unit.TextUnit, minSize: androidx.compose.ui.unit.TextUnit = 10.sp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.text.BasicText(
+        text,
+        modifier = modifier,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = maxSize, stepSize = 0.5.sp),
+    )
 }
 
 /** Seats in clockwise order. Two-player games use opposite corners, like the classic board. */
@@ -249,34 +420,44 @@ private fun ProfileChip(profile: ProfileStore, onClick: () -> Unit) {
             .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarImage(profile.avatar, 36.dp)
+        AvatarImage(profile.avatar, 38.dp)
         Spacer(Modifier.width(8.dp))
-        Column {
+        Column(Modifier.weight(1f, fill = false)) {
             Text(profile.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${rankTitle(profile.stats.wins).substringAfter(' ')} · ${profile.stats.wins} wins", color = Palette.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("${rankTitle(profile.stats.wins).substringAfter(' ')} · ${profile.stats.wins} wins", color = Palette.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+/** Logo, LUDO letters and the MASTI ribbon, sized by [scale]. */
 @Composable
-private fun Hero() {
+fun Hero(scale: Float = 1f) {
     val drop = remember { Animatable(0f) }
     LaunchedEffect(Unit) { drop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
     val float by rememberInfiniteTransition(label = "hero").animateFloat(
         -1f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "f",
     )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        AppIcon(
-            118.dp,
-            Modifier.graphicsLayer {
-                scaleX = drop.value
-                scaleY = drop.value
-                rotationZ = (1 - drop.value) * -40f + float * 3f
-                translationY = float * 8f
-            },
-        )
-        Spacer(Modifier.height(22.dp))
-        Row {
+        Box(contentAlignment = Alignment.Center) {
+            // Soft halo and twinkles behind the icon.
+            androidx.compose.foundation.Canvas(Modifier.size(170.dp * scale)) {
+                drawCircle(Brush.radialGradient(listOf(Palette.gold.copy(alpha = 0.35f), Color.Transparent)))
+                val tw = (float + 1f) / 2f
+                listOf(Offset(0.12f, 0.3f) to tw, Offset(0.86f, 0.22f) to 1 - tw, Offset(0.8f, 0.82f) to tw).forEach { (p, a) ->
+                    sparkle(Offset(p.x * size.width, p.y * size.height), size.width * (0.04f + 0.03f * a), Color.White.copy(alpha = 0.4f + 0.6f * a))
+                }
+            }
+            AppIcon(
+                118.dp * scale,
+                Modifier.graphicsLayer {
+                    scaleX = drop.value
+                    scaleY = drop.value
+                    rotationZ = (1 - drop.value) * -40f + float * 3f
+                    translationY = float * 8f * scale
+                },
+            )
+        }
+        Row(Modifier.padding(top = 4.dp * scale)) {
             val letters = listOf("L" to Palette.red, "U" to Palette.green, "D" to Palette.yellow, "O" to Palette.blue)
             letters.forEachIndexed { i, (ch, tone) ->
                 val l = remember { Animatable(0f) }
@@ -293,40 +474,39 @@ private fun Hero() {
                     },
                     style = TextStyle(
                         brush = Brush.verticalGradient(listOf(tone.light, tone.base, tone.dark)),
-                        fontSize = 64.sp,
+                        fontSize = 62.sp * scale,
                         fontWeight = FontWeight.Black,
-                        shadow = Shadow(Palette.goldDark, Offset(0f, 7f), 0f),
+                        shadow = Shadow(Palette.goldDark, Offset(0f, 7f * scale), 0f),
+                        lineHeight = 66.sp * scale,
                     ),
                 )
             }
         }
         val sub = remember { Animatable(0f) }
         LaunchedEffect(Unit) { delay(650); sub.animateTo(1f, tween(500)) }
-        Ribbon(Modifier.graphicsLayer { alpha = sub.value; scaleX = 0.6f + sub.value * 0.4f; scaleY = 0.8f + sub.value * 0.2f }) {
+        Ribbon(scale, Modifier.graphicsLayer { alpha = sub.value; scaleX = 0.6f + sub.value * 0.4f; scaleY = 0.8f + sub.value * 0.2f }) {
             Text(
                 "MASTI",
                 style = TextStyle(
                     brush = Brush.verticalGradient(listOf(Color(0xFFFFF6D0), Palette.gold, Palette.goldDark)),
-                    fontSize = 28.sp,
+                    fontSize = 26.sp * scale,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 12.sp,
-                    shadow = Shadow(Color(0xAA3A0010), Offset(0f, 4f), 3f),
+                    letterSpacing = 9.sp * scale,
+                    shadow = Shadow(Color(0xAA3A0010), Offset(0f, 4f * scale), 3f),
+                    lineHeight = 30.sp * scale,
                 ),
             )
         }
     }
 }
 
-@Composable
-private fun MenuButton(label: String, icon: String, tone: Tone, compact: Boolean = false, onClick: () -> Unit) {
-    PressableButton(onClick = onClick, depth = tone.dark, face = Brush.verticalGradient(listOf(tone.light, tone.base)), height = if (compact) 58.dp else 64.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = if (compact) 18.sp else 24.sp)
-            Spacer(Modifier.size(if (compact) 6.dp else 12.dp))
-            Text(label, color = Color.White, fontSize = if (compact) 15.sp else 19.sp, maxLines = 1, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
-                style = TextStyle(shadow = Shadow(tone.dark, Offset(0f, 3f), 0f)))
-        }
+/** Four-pointed twinkle. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.sparkle(c: Offset, r: Float, color: Color) {
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(c.x, c.y - r); quadraticTo(c.x, c.y, c.x + r, c.y); quadraticTo(c.x, c.y, c.x, c.y + r)
+        quadraticTo(c.x, c.y, c.x - r, c.y); quadraticTo(c.x, c.y, c.x, c.y - r); close()
     }
+    drawPath(p, color)
 }
 
 @Composable
@@ -494,30 +674,6 @@ private fun SectionLabel(text: String) {
     Spacer(Modifier.height(8.dp))
 }
 
-/** Gift box that wiggles and shows a red dot while today's reward is waiting. */
-@Composable
-private fun GiftButton(available: Boolean, onClick: () -> Unit) {
-    val wiggle by rememberInfiniteTransition(label = "gift").animateFloat(
-        -1f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "w",
-    )
-    Box {
-        Box(
-            Modifier
-                .size(40.dp)
-                .graphicsLayer { rotationZ = if (available) wiggle * 12f else 0f }
-                .clip(CircleShape)
-                .background(if (available) Brush.verticalGradient(listOf(Color(0xFFFF7A9C), Color(0xFFE0457B))) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f))))
-                .border(1.5.dp, Palette.gold.copy(alpha = 0.55f), CircleShape)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { GameIconView(GameIcon.GIFT, 22.dp) }
-        if (available) {
-            Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Color(0xFFFF2D2D)).border(2.dp, Color.White, CircleShape))
-        }
-    }
-}
-
-
 /** Jewel tones for the home-page cards: light face, deep face, and the shadow ledge. */
 enum class Jewel(val light: Color, val deep: Color, val ledge: Color) {
     RUBY(Color(0xFFFF5C8A), Color(0xFFC0124F), Color(0xFF6E0629)),
@@ -544,26 +700,46 @@ private fun Medallion(icon: GameIcon, size: androidx.compose.ui.unit.Dp, jewel: 
 
 /** The big headline card at the top of the menu. */
 @Composable
-private fun RoyalBanner(title: String, subtitle: String, icon: GameIcon, jewel: Jewel, onClick: () -> Unit) {
+private fun RoyalBanner(title: String, subtitle: String, icon: GameIcon, jewel: Jewel, height: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val glow by rememberInfiniteTransition(label = "live").animateFloat(
+        0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "g",
+    )
     PressableButton(
         onClick = onClick,
         depth = jewel.ledge,
         face = Brush.linearGradient(listOf(jewel.light, jewel.deep)),
-        height = 84.dp,
+        height = height,
     ) {
         Box(Modifier.fillMaxSize().border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.goldDark)), RoundedCornerShape(20.dp))) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Medallion(icon, 54.dp, jewel)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1,
-                        style = TextStyle(shadow = Shadow(jewel.ledge, Offset(0f, 3f), 0f)))
-                    Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            // Diagonal pattern for texture.
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val step = 22.dp.toPx()
+                var x = -size.height
+                while (x < size.width) {
+                    drawLine(Color.White.copy(alpha = 0.06f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 6.dp.toPx())
+                    x += step
                 }
+            }
+            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Medallion(icon, height * 0.66f, jewel)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    FitText(
+                        title,
+                        style = TextStyle(color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp, shadow = Shadow(jewel.ledge, Offset(0f, 3f), 0f)),
+                        maxSize = 21.sp, minSize = 13.sp,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF6BFF9C).copy(alpha = glow)))
+                        Spacer(Modifier.width(5.dp))
+                        Text(subtitle, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+                    Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { GameIconView(GameIcon.PLAY, 16.dp) }
+                ) { GameIconView(GameIcon.PLAY, 15.dp) }
             }
         }
     }
@@ -571,16 +747,23 @@ private fun RoyalBanner(title: String, subtitle: String, icon: GameIcon, jewel: 
 
 /** Square-ish card with a medallion on top, for the two local game modes. */
 @Composable
-private fun RoyalTile(title: String, subtitle: String, icon: GameIcon, jewel: Jewel, modifier: Modifier, onClick: () -> Unit) {
+private fun RoyalTile(title: String, subtitle: String, icon: GameIcon, jewel: Jewel, height: androidx.compose.ui.unit.Dp, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier) {
-        PressableButton(onClick = onClick, depth = jewel.ledge, face = Brush.verticalGradient(listOf(jewel.light, jewel.deep)), height = 128.dp) {
+        PressableButton(onClick = onClick, depth = jewel.ledge, face = Brush.verticalGradient(listOf(jewel.light, jewel.deep)), height = height) {
             Box(Modifier.fillMaxSize().border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.goldDark)), RoundedCornerShape(20.dp))) {
-                Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Medallion(icon, 50.dp, jewel)
-                    Spacer(Modifier.height(8.dp))
-                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp, maxLines = 1,
-                        style = TextStyle(shadow = Shadow(jewel.ledge, Offset(0f, 3f), 0f)))
-                    Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
+                // Soft spotlight behind the medallion.
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent), center = Offset(size.width / 2, size.height * 0.34f), radius = size.width * 0.45f), center = Offset(size.width / 2, size.height * 0.34f), radius = size.width * 0.45f)
+                }
+                Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Medallion(icon, height * 0.4f, jewel)
+                    Spacer(Modifier.height(6.dp))
+                    FitText(
+                        title,
+                        style = TextStyle(color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp, shadow = Shadow(jewel.ledge, Offset(0f, 3f), 0f)),
+                        maxSize = 16.sp, minSize = 11.sp,
+                    )
+                    Text(subtitle, color = Color.White.copy(alpha = 0.88f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -589,14 +772,14 @@ private fun RoyalTile(title: String, subtitle: String, icon: GameIcon, jewel: Je
 
 /** Slim secondary button with an icon. */
 @Composable
-private fun RoyalPill(title: String, icon: GameIcon, jewel: Jewel, modifier: Modifier, onClick: () -> Unit) {
+private fun RoyalPill(title: String, icon: GameIcon, jewel: Jewel, height: androidx.compose.ui.unit.Dp, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier) {
-        PressableButton(onClick = onClick, depth = jewel.ledge, face = Brush.verticalGradient(listOf(jewel.light, jewel.deep)), height = 56.dp) {
+        PressableButton(onClick = onClick, depth = jewel.ledge, face = Brush.verticalGradient(listOf(jewel.light, jewel.deep)), height = height) {
             Box(Modifier.fillMaxSize().border(1.5.dp, Palette.gold.copy(alpha = 0.7f), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GameIconView(icon, 22.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1,
                         style = TextStyle(shadow = Shadow(jewel.ledge, Offset(0f, 3f), 0f)))
                 }
             }
@@ -606,7 +789,7 @@ private fun RoyalPill(title: String, icon: GameIcon, jewel: Jewel, modifier: Mod
 
 /** Red ribbon banner with folded tails, behind the "MASTI" word. */
 @Composable
-private fun Ribbon(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Ribbon(scale: Float = 1f, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier.padding(top = 2.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
             val w = size.width
@@ -637,7 +820,7 @@ private fun Ribbon(modifier: Modifier = Modifier, content: @Composable () -> Uni
                 style = androidx.compose.ui.graphics.drawscope.Stroke(3f),
             )
         }
-        Box(Modifier.padding(start = 46.dp, end = 34.dp, top = 4.dp, bottom = 10.dp)) { content() }
+        Box(Modifier.padding(start = 44.dp * scale, end = 36.dp * scale, top = 4.dp * scale, bottom = 10.dp * scale)) { content() }
     }
 }
 
@@ -653,37 +836,4 @@ fun GlassIconButton(icon: GameIcon, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { GameIconView(icon, 22.dp) }
-}
-
-
-/** "Watch a video for coins" button: a pulsing play badge with the reward amount. */
-@Composable
-private fun FreeCoinsButton(coins: Int, onClick: () -> Unit) {
-    val pulse by rememberInfiniteTransition(label = "free").animateFloat(
-        1f, 1.1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p",
-    )
-    Box {
-        Box(
-            Modifier
-                .size(40.dp)
-                .graphicsLayer { scaleX = pulse; scaleY = pulse }
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF6BE08F), Color(0xFF0E8A45))))
-                .border(1.5.dp, Palette.gold, CircleShape)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { GameIconView(GameIcon.PLAY, 18.dp) }
-        Text(
-            "+$coins",
-            color = Palette.ink,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 6.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Palette.gold)
-                .padding(horizontal = 4.dp, vertical = 1.dp),
-        )
-    }
 }

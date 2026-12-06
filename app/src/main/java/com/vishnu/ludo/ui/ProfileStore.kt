@@ -27,6 +27,8 @@ data class MatchResult(
     val captures: Int,
     val pawnsHome: Int,
     val ruleset: Ruleset,
+    /** Played online with friends (counts for the "play with friends" mission). */
+    val online: Boolean = false,
 ) {
     val won: Boolean get() = rank == 1
     val coins: com.vishnu.ludo.game.Rewards.MatchCoins

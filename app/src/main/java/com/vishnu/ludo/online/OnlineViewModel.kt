@@ -310,6 +310,7 @@ class OnlineViewModel : ViewModel(), GameController {
                 captures = 0,
                 pawnsHome = (0 until TOKENS_PER_PLAYER).count { g.tokens[me.ordinal * TOKENS_PER_PLAYER + it] == FINISH },
                 ruleset = g.ruleset,
+                online = true,
             )
             lastResult = result
             onMatchFinished?.invoke(result)

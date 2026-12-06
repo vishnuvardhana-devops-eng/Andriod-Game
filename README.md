@@ -17,9 +17,30 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Dice](docs/screenshots/shop_dice.png) | ![Boards](docs/screenshots/shop_boards.png) | ![Daily](docs/screenshots/daily.png) |
 
+| Lucky Spin | Daily missions | |
+|---|---|---|
+| ![Lucky Spin](docs/screenshots/lucky_spin.png) | ![Missions](docs/screenshots/missions.png) | |
+
 | Game setup | Profile | Characters & 3D dice |
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
+
+## What's new in v1.6
+
+- **🎡 Lucky Spin.** One free spin every day on a lit-up prize wheel (40 to 1,000 coins, with a jackpot slice), plus
+  up to 3 bonus spins a day for watching a video. Ticks and a bouncing pointer as it slows down.
+- **🎯 Daily missions.** Three new missions every day (win a match, capture pawns, play with friends, win a 4-player
+  game…). Each pays coins, and finishing all three opens a **bonus chest** (+250). A toast tells you when a match
+  finished a mission, and a badge on the home page shows what is waiting to be collected.
+- Spins and missions are saved to the account with the rest of the progress.
+- **New home page layout:**
+  - reward buttons (Daily, Spin, Missions, free-coin video) moved to rails beside the logo, so the top bar no longer
+    squeezes the sound button into a thin line
+  - the logo scales to the screen, so *MASTI* is never covered by the buttons
+  - *Shop* and *Profile* always keep their full size
+  - long titles shrink to fit instead of being cut off
+  - the ad banner sits flush on the bottom edge
+- Sign-in screen uses the full animated logo. `-Pscreenshots` renders the main screens to `app/build/screenshots`.
 
 ## What's new in v1.5 (Play Store release)
 

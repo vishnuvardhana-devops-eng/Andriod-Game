@@ -48,6 +48,8 @@ import com.vishnu.ludo.online.RoomService
 import com.vishnu.ludo.ui.EconomyStore
 import com.vishnu.ludo.ui.ShopScreen
 import com.vishnu.ludo.ui.DailyRewardDialog
+import com.vishnu.ludo.ui.LuckySpinDialog
+import com.vishnu.ludo.ui.MissionsDialog
 import com.vishnu.ludo.ui.LocalDiceSkin
 import com.vishnu.ludo.ui.LocalBoardTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
         vm.onMatchFinished = {
             profile.record(it)
             economy.add(it.coins.total)
+            missionToast(economy.recordMatch(it))
             ads.onMatchFinished()
             Track.event("match_finished", "mode" to "computer", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
         }
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         onlineVm.onMatchFinished = {
             profile.record(it)
             economy.add(it.coins.total)
+            missionToast(economy.recordMatch(it))
             ads.onMatchFinished()
             Track.event("match_finished", "mode" to "online", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
         }
@@ -116,6 +120,8 @@ class MainActivity : ComponentActivity() {
             }
             // Pop the daily calendar automatically once per launch when a reward is waiting.
             var showDaily by rememberSaveable { mutableStateOf(economy.daily().available) }
+            var showSpin by rememberSaveable { mutableStateOf(false) }
+            var showMissions by rememberSaveable { mutableStateOf(false) }
             val toggle = {
                 soundOn = !soundOn
                 prefs.edit().putBoolean("sound", soundOn).apply()
@@ -194,6 +200,8 @@ class MainActivity : ComponentActivity() {
                             onOpenOnline = { showOnline = true },
                             freeCoins = if (ads.canShowAds && ads.rewardsLeft > 0) Ads.REWARD_COINS else null,
                             onWatchAd = { ads.showRewarded(this@MainActivity) { coins -> economy.add(coins); sound.play(com.vishnu.ludo.ui.Fx.WIN) } },
+                            onOpenSpin = { showSpin = true; Track.event("open_lucky_spin") },
+                            onOpenMissions = { showMissions = true; Track.event("open_missions") },
                             bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
                         ) { mode, players, ruleset ->
                             showProfile = false
@@ -253,10 +261,32 @@ class MainActivity : ComponentActivity() {
                 if (showDaily && screen == Screen.MENU) {
                     DailyRewardDialog(economy) { showDaily = false }
                 }
+                if (showSpin && screen == Screen.MENU) {
+                    LuckySpinDialog(
+                        economy,
+                        onClose = { showSpin = false },
+                        onFx = sound::play,
+                        onWatchAd = if (ads.canShowAds) ({ granted ->
+                            ads.showRewarded(this@MainActivity, daily = false, placement = "lucky_spin") { granted() }
+                        }) else null,
+                    )
+                }
+                if (showMissions && screen == Screen.MENU) {
+                    MissionsDialog(economy, onClose = { showMissions = false }, onFx = sound::play)
+                }
               }
             }
             }
         }
+    }
+
+    /** Tells the player when a match finished one of today's missions. */
+    private fun missionToast(completed: Int) {
+        if (completed <= 0) return
+        val text = if (completed == 1) "🎯 Mission complete! Collect your coins in Missions on the home screen."
+        else "🎯 $completed missions complete! Collect your coins in Missions on the home screen."
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        Track.event("mission_complete", "count" to completed)
     }
 
     override fun onResume() {

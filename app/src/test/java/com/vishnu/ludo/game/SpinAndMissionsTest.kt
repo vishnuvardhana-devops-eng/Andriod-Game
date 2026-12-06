@@ -1,0 +1,127 @@
+package com.vishnu.ludo.game
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.vishnu.ludo.ui.EconomyStore
+import com.vishnu.ludo.ui.MatchResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.random.Random
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SpinAndMissionsTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private var day = 20_000L
+    private fun store() = EconomyStore(ctx) { day }
+
+    // ---------------------------------------------------------------- Lucky Spin
+
+    @Test fun spinOddsFollowTheWeights() {
+        val r = Random(42)
+        val hits = IntArray(LuckySpin.PRIZES.size)
+        repeat(100_000) { hits[LuckySpin.pick(r)]++ }
+        val total = LuckySpin.PRIZES.sumOf { it.weight }
+        LuckySpin.PRIZES.forEachIndexed { i, p ->
+            val expected = 100_000.0 * p.weight / total
+            assertTrue("slice $i: ${hits[i]} vs $expected", kotlin.math.abs(hits[i] - expected) < expected * 0.15 + 50)
+        }
+        // Keeps the economy sane: about one small daily reward per spin on average.
+        assertTrue(LuckySpin.expectedCoins in 80.0..150.0)
+    }
+
+    @Test fun oneFreeSpinADayPlusThreeVideoSpins() {
+        val e = store()
+        val before = e.coins
+        val first = e.spin(free = true, random = Random(1))!!
+        assertEquals(before + LuckySpin.PRIZES[first].coins, e.coins)
+        assertNull("second free spin the same day", e.spin(free = true))
+        repeat(LuckySpin.AD_SPINS_PER_DAY) { assertTrue(e.spin(free = false) != null) }
+        assertNull("no more video spins today", e.spin(free = false))
+        assertFalse(e.spinState().any)
+
+        day++
+        assertTrue(e.spinState().freeAvailable)
+        assertEquals(LuckySpin.AD_SPINS_PER_DAY, e.spinState().adSpinsLeft)
+    }
+
+    @Test fun clockMovedBackDoesNotGiveAnotherFreeSpin() {
+        val e = store()
+        e.spin(free = true)
+        day--
+        assertFalse(e.spinState().freeAvailable)
+    }
+
+    // ---------------------------------------------------------------- Missions
+
+    @Test fun threeDifferentMissionsEveryDayAndTheSameOnEveryPhone() {
+        for (d in 19_000L until 19_400L) {
+            val m = Missions.forDay(d)
+            assertEquals(Missions.PER_DAY, m.size)
+            assertEquals(m.size, m.map { it.kind }.toSet().size)
+            assertTrue("an easy mission every day", m.any { it.kind == Missions.Kind.PLAY || it.kind == Missions.Kind.PAWNS_HOME })
+            assertEquals(m, Missions.forDay(d))
+        }
+        // Not the same three every day.
+        assertTrue((19_000L until 19_030L).map { Missions.forDay(it) }.toSet().size > 10)
+    }
+
+    private fun match(rank: Int = 1, players: Int = 4, captures: Int = 3, pawns: Int = 4, quick: Boolean = false, online: Boolean = false) =
+        MatchResult(rank, players, captures, pawns, if (quick) Ruleset.QUICK else Ruleset.CLASSIC, online)
+
+    @Test fun matchesCompleteMissionsAndPayOnce() {
+        val e = store()
+        // Play big matches until every mission that a vs-computer 4-player quick win can finish is done.
+        repeat(10) { e.recordMatch(match(quick = true, online = true)) }
+        val list = e.missions()
+        assertTrue(list.all { it.done })
+        val before = e.coins
+        list.indices.forEach { assertEquals(list[it].mission.reward, e.claimMission(it)) }
+        assertEquals(0, e.claimMission(0))
+        assertEquals(before + list.sumOf { it.mission.reward }, e.coins)
+        assertTrue(e.chestReady())
+        assertEquals(Missions.CHEST_REWARD, e.claimChest())
+        assertEquals(0, e.claimChest())
+        assertEquals(0, e.missionsToCollect())
+    }
+
+    @Test fun missionsResetNextDay() {
+        val e = store()
+        e.recordMatch(match())
+        assertTrue(e.missions().any { it.progress > 0 })
+        day++
+        assertTrue(e.missions().all { it.progress == 0 && !it.claimed })
+    }
+
+    @Test fun lossesStillCountForPlayMissions() {
+        val m = Missions.Mission(Missions.Kind.PLAY, 2, 60)
+        assertEquals(1, Missions.progressFor(m, rank = 4, players = 4, captures = 0, pawnsHome = 0, quick = false, online = false))
+        val win = Missions.Mission(Missions.Kind.WIN, 1, 100)
+        assertEquals(0, Missions.progressFor(win, rank = 2, players = 4, captures = 0, pawnsHome = 0, quick = false, online = false))
+        val online = Missions.Mission(Missions.Kind.PLAY_ONLINE, 1, 120)
+        assertEquals(1, Missions.progressFor(online, rank = 3, players = 3, captures = 0, pawnsHome = 0, quick = false, online = true))
+    }
+
+    @Test fun spinsAndMissionsSurviveTheCloudSave() {
+        val a = store()
+        a.spin(free = true)
+        a.recordMatch(match())
+        val saved = a.snapshot()
+        val b = EconomyStore(ApplicationProvider.getApplicationContext()) { day }
+        b.clearAll()
+        b.restore(saved)
+        assertFalse(b.spinState().freeAvailable)
+        assertEquals(a.missions(), b.missions())
+        // Saves from before v1.6 have none of these keys: everything is simply available.
+        val c = store()
+        c.restore(mapOf("coins" to 10))
+        assertTrue(c.spinState().freeAvailable)
+        assertTrue(c.missions().all { it.progress == 0 })
+    }
+}

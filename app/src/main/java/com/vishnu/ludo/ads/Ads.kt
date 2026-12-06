@@ -144,9 +144,9 @@ class Ads(context: Context) {
 
     /**
      * Shows a rewarded video. [onReward] runs only if the player watched it to the end.
-     * [daily] videos (free coins from the home page) count towards the daily limit.
+     * [daily] videos (free coins from the home page) count towards the daily limit. [placement] names it for analytics.
      */
-    fun showRewarded(activity: Activity, daily: Boolean = true, onReward: (Int) -> Unit) {
+    fun showRewarded(activity: Activity, daily: Boolean = true, placement: String? = null, onReward: (Int) -> Unit) {
         if (daily && rewardsLeft <= 0) {
             Toast.makeText(activity, "That's all the free-coin videos for today. Come back tomorrow!", Toast.LENGTH_SHORT).show()
             return
@@ -173,7 +173,7 @@ class Ads(context: Context) {
                 prefs.edit().putLong("rewardDay", today()).putInt("rewardCount", count + 1).apply()
                 rewardsLeft = rewardsLeftToday()
             }
-            Track.event("ad_reward", "placement" to if (daily) "free_coins" else "double_coins")
+            Track.event("ad_reward", "placement" to (placement ?: if (daily) "free_coins" else "double_coins"))
             onReward(REWARD_COINS)
         }
     }
