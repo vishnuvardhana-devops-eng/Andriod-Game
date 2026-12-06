@@ -72,12 +72,37 @@ replace the old file.
 4. Open the **Rules** tab, delete everything, paste the contents of **`database.rules.json`** from this repo, and
    click **Publish**.
 
+> **Updated in v1.5:** the rules now also cover `users/<uid>/save`, where each player's progress (stats, coins,
+> shop items) is kept. Paste the new `database.rules.json` again, or let GitHub Actions publish it for you (see
+> "Publish the rules automatically" below). Until you do, progress is still kept on the phone, but not in the cloud.
+
 The rules are tested (`tools/rules_test.py`) to make sure that:
 - only signed-in players can read rooms;
 - only the creator can create a room, as its host;
 - players can join only while the room is in its lobby, and only by adding themselves;
 - only members of a room can change the game;
-- outsiders can't delete or take over rooms.
+- outsiders can't delete or take over rooms;
+- each player can read and write only their own saved progress.
+
+## 5b. After your first upload to Google Play (important)
+
+Google Play re-signs the app with its own **app signing key**. Phones that install from Play therefore carry a
+different certificate than your upload key, and Google sign-in fails on them until Firebase knows it:
+
+1. Play Console → your app → **Test and release → App integrity → App signing**.
+2. Copy the **SHA-1** and **SHA-256** under *App signing key certificate*.
+3. Firebase → **Project settings → Your apps → Ludo Masti → Add fingerprint**, add both.
+4. Download `google-services.json` again and update the `GOOGLE_SERVICES_JSON` secret in GitHub.
+
+## 5c. Crash reports, analytics and App Check
+
+- **Crashlytics:** Firebase → **Run → Crashlytics → Enable**. Crashes from release builds then show up there.
+- **Analytics:** nothing to do. Link AdMob to it later (AdMob → Apps → *Link to Firebase*) to see ad revenue per player.
+- **App Check:** Firebase → **App Check → Apps → Ludo Masti → Play Integrity**, register it (Play Console must be
+  linked to the same Google Cloud project). Watch the *Requests* chart for a few days, then press **Enforce** for
+  Realtime Database. Only enforce after most players run v1.5 or newer.
+- **Phone sign-in costs money per SMS:** if you switch it on, limit it to India under Authentication → Settings →
+  *SMS region policy* to block SMS-fraud traffic.
 
 ## 6. Build and run
 
@@ -93,8 +118,19 @@ repository secret**:
 | `RELEASE_KEYSTORE_BASE64` | Output of `base64 -w0 ludo-release.jks` (on Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("ludo-release.jks"))`) |
 | `RELEASE_KEYSTORE_PASSWORD` | The keystore password |
 
-The next push to `main` builds an APK with online play switched on, signed with your release key. It is
-attached to the workflow run and served by the Docker image.
+Every push to `main` then builds, signed with your release key:
+
+- `ludo-masti.apk`: the app with real ads;
+- `ludo-masti-test-ads.apk`: the same app with Google's test ads, for checking ads on your own phone;
+- `ludo-masti-playstore.aab`: the bundle to upload in Play Console.
+
+They are attached to the workflow run (*Actions → the run → Artifacts*) and published as the **Latest build**
+release (*Releases* on the repo page).
+
+### Publish the rules automatically (optional)
+
+Add one more secret, `FIREBASE_SERVICE_ACCOUNT`: Firebase → Project settings → **Service accounts → Generate new
+private key**, and paste the whole JSON file. Every push to `main` then publishes `database.rules.json`.
 
 Local Docker build with the same secrets:
 

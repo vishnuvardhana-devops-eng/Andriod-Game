@@ -53,13 +53,20 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
-fun GameScreen(vm: GameController, soundOn: Boolean, onToggleSound: () -> Unit) {
+fun GameScreen(
+    vm: GameController,
+    soundOn: Boolean,
+    onToggleSound: () -> Unit,
+    /** Offers "watch a video to double your coins" on the winner screen; null hides the offer. */
+    onDoubleCoins: ((MatchResult, onGranted: () -> Unit) -> Unit)? = null,
+) {
     val state = vm.state ?: return
     var confirmQuit by remember { mutableStateOf(false) }
     BackHandler { if (state.phase == Phase.GAME_OVER) vm.quit() else confirmQuit = true }
@@ -108,7 +115,7 @@ fun GameScreen(vm: GameController, soundOn: Boolean, onToggleSound: () -> Unit) 
         BannerPop(vm.banner, Modifier.fillMaxSize())
 
         if (state.phase == Phase.GAME_OVER) {
-            WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, playAgainLabel = vm.playAgainLabel, onPlayAgain = vm::restart, onHome = vm::quit)
+            WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, playAgainLabel = vm.playAgainLabel, onPlayAgain = vm::restart, onHome = vm::quit, onDoubleCoins = onDoubleCoins)
         }
     }
 
@@ -192,7 +199,16 @@ fun RoundIcon(symbol: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: MatchResult?, playAgainLabel: String, onPlayAgain: () -> Unit, onHome: () -> Unit) {
+private fun WinnerOverlay(
+    state: GameState,
+    isYou: (Player) -> Boolean,
+    result: MatchResult?,
+    playAgainLabel: String,
+    onPlayAgain: () -> Unit,
+    onHome: () -> Unit,
+    onDoubleCoins: ((MatchResult, onGranted: () -> Unit) -> Unit)? = null,
+) {
+    var doubled by remember(result) { mutableStateOf(false) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)) }
     val spin by rememberInfiniteTransition(label = "rays").animateFloat(
@@ -215,6 +231,8 @@ private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: 
         if (youWon || !youPlayed) Confetti(Modifier.fillMaxSize())
         Column(
             Modifier
+                .safeDrawingPadding()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(26.dp)
                 .graphicsLayer { scaleX = appear.value; scaleY = appear.value; alpha = appear.value.coerceIn(0f, 1f) }
                 .clip(RoundedCornerShape(30.dp))
@@ -291,16 +309,31 @@ private fun WinnerOverlay(state: GameState, isYou: (Player) -> Boolean, result: 
             if (result != null && result.coins.total > 0) {
                 Spacer(Modifier.height(10.dp))
                 RewardStrip(result)
+                if (onDoubleCoins != null) {
+                    Spacer(Modifier.height(10.dp))
+                    if (doubled) {
+                        Text("Coins doubled! +${result.coins.total} extra", color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    } else {
+                        PressableButton(
+                            onClick = { onDoubleCoins(result) { doubled = true } },
+                            depth = Color(0xFF054A24),
+                            face = Brush.verticalGradient(listOf(Color(0xFF6BE08F), Color(0xFF0E8A45))),
+                            height = 52.dp,
+                        ) {
+                            Text("▶  WATCH VIDEO · DOUBLE COINS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             GoldButton(playAgainLabel, onPlayAgain)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Home",
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 16.sp,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onHome).padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            Spacer(Modifier.height(10.dp))
+            PressableButton(
+                onClick = onHome,
+                depth = Color(0xFF14104A),
+                face = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.12f))),
+                height = 50.dp,
+            ) { Text("🏠  HOME", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
         }
     }
 }

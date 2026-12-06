@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ fun MenuScreen(
     onOpenOnline: () -> Unit = {},
     freeCoins: Int? = null,
     onWatchAd: () -> Unit = {},
+    bottomBar: (@Composable () -> Unit)? = null,
     onStart: (GameMode, List<Player>, Ruleset) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
@@ -103,12 +105,27 @@ fun MenuScreen(
                 }
                 GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
             }
-            Spacer(Modifier.weight(0.5f))
-            Hero()
-            Spacer(Modifier.weight(0.7f))
+            // The setup panel needs the room the big logo takes, so the logo shrinks away while it is open.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = mode == null,
+                modifier = Modifier.weight(1f, fill = false),
+                enter = fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(18.dp))
+                    Hero()
+                    Spacer(Modifier.height(22.dp))
+                }
+            }
+            if (mode != null) Spacer(Modifier.height(10.dp))
+
+            // System back closes the setup panel instead of leaving the app.
+            androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
 
             AnimatedContent(
                 targetState = mode,
+                modifier = Modifier.weight(1f, fill = false),
                 transitionSpec = {
                     (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut())
                 },
@@ -151,13 +168,20 @@ fun MenuScreen(
                         onRuleset = { ruleset = it },
                         onBack = { mode = null },
                         onStart = {
-                            onStart(m, buildPlayers(m, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
+                            val chosen = m
+                            mode = null
+                            onStart(chosen, buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
                         },
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Text("v1.3 · Made in India", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(0.01f))
+            Spacer(Modifier.height(8.dp))
+            Text("v${com.vishnu.ludo.BuildConfig.VERSION_NAME} · Made in India", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, letterSpacing = 1.sp)
+            if (bottomBar != null) {
+                Spacer(Modifier.height(6.dp))
+                bottomBar()
+            }
         }
     }
 }
@@ -364,15 +388,19 @@ private fun Setup(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f))))
             .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.dp))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
-            color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp,
-        )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart)) { GlassIconButton(GameIcon.BACK, onBack) }
+            Text(
+                if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
+                color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp,
+            )
+        }
         Spacer(Modifier.height(14.dp))
 
         SectionLabel("Game mode")
@@ -453,8 +481,8 @@ private fun Setup(
         GoldButton("START", onStart)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Back",
-            color = Color.White.copy(alpha = 0.7f),
+            "Back to home",
+            color = Color.White.copy(alpha = 0.8f),
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onBack).padding(horizontal = 18.dp, vertical = 8.dp),
         )
     }

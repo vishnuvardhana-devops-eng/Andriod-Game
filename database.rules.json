@@ -11,6 +11,15 @@
           }
         }
       }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "save": {
+          ".validate": "newData.hasChildren(['profile', 'economy', 'updatedAt'])"
+        }
+      }
     }
   }
 }

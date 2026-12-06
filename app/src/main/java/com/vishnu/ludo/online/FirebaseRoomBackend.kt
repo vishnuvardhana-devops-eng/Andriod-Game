@@ -94,6 +94,10 @@ class FirebaseRoomBackend(private val db: FirebaseDatabase = FirebaseDatabase.ge
         online.setValue(true).await()
     }
 
+    override suspend fun remove(code: String) {
+        runCatching { rooms.child(code).removeValue().await() }
+    }
+
     suspend fun stopPresence(code: String, uid: String) {
         runCatching { rooms.child(code).child("members").child(uid).child("online").onDisconnect().cancel().await() }
     }

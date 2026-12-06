@@ -28,6 +28,9 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private var lastClaimDay = -1L
     private var lastIndex = 0
 
+    /** Called after any change, so the cloud save can upload it. */
+    var onChanged: (() -> Unit)? = null
+
     /** Bumps whenever the daily state may have changed, so the UI re-reads it. */
     var dailyVersion by mutableIntStateOf(0)
         private set
@@ -59,6 +62,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         prefs.edit().putLong("lastClaimDay", lastClaimDay).putInt("lastIndex", lastIndex).apply()
         add(d.coins)
         dailyVersion++
+        onChanged?.invoke()
         return d.coins
     }
 
@@ -79,6 +83,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         if (amount <= 0) return
         coins += amount
         prefs.edit().putInt("coins", coins).apply()
+        onChanged?.invoke()
     }
 
     fun buyDice(skin: DiceSkin): Boolean {
@@ -87,6 +92,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         coins -= skin.price
         ownedDice = ownedDice + skin.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedDice", ownedDice).apply()
+        onChanged?.invoke()
         equipDice(skin)
         return true
     }
@@ -97,6 +103,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         coins -= theme.price
         ownedBoards = ownedBoards + theme.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedBoards", ownedBoards).apply()
+        onChanged?.invoke()
         equipBoard(theme)
         return true
     }
@@ -105,11 +112,48 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         if (skin.id !in ownedDice) return
         diceId = skin.id
         prefs.edit().putString("dice", skin.id).apply()
+        onChanged?.invoke()
     }
 
     fun equipBoard(theme: BoardTheme) {
         if (theme.id !in ownedBoards) return
         boardId = theme.id
         prefs.edit().putString("board", theme.id).apply()
+        onChanged?.invoke()
+    }
+
+    /** Everything worth keeping across phones, for the cloud save. */
+    fun snapshot(): Map<String, Any> = mapOf(
+        "coins" to coins,
+        "ownedDice" to ownedDice.sorted(),
+        "ownedBoards" to ownedBoards.sorted(),
+        "dice" to diceId,
+        "board" to boardId,
+        "lastClaimDay" to lastClaimDay,
+        "lastIndex" to lastIndex,
+    )
+
+    /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
+    fun restore(m: Map<*, *>) {
+        fun ids(k: String, default: String): Set<String> =
+            ((m[k] as? Collection<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()) + default
+        coins = (m["coins"] as? Number)?.toInt()?.coerceAtLeast(0) ?: Rewards.WELCOME_BONUS
+        ownedDice = ids("ownedDice", "classic")
+        ownedBoards = ids("ownedBoards", "royal")
+        diceId = (m["dice"] as? String)?.takeIf { it in ownedDice } ?: "classic"
+        boardId = (m["board"] as? String)?.takeIf { it in ownedBoards } ?: "royal"
+        lastClaimDay = (m["lastClaimDay"] as? Number)?.toLong() ?: -1L
+        lastIndex = (m["lastIndex"] as? Number)?.toInt() ?: 0
+        prefs.edit()
+            .putBoolean("welcomed", true)
+            .putInt("coins", coins)
+            .putStringSet("ownedDice", ownedDice)
+            .putStringSet("ownedBoards", ownedBoards)
+            .putString("dice", diceId)
+            .putString("board", boardId)
+            .putLong("lastClaimDay", lastClaimDay)
+            .putInt("lastIndex", lastIndex)
+            .apply()
+        dailyVersion++
     }
 }

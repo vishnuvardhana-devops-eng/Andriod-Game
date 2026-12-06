@@ -21,6 +21,9 @@ interface RoomBackend {
 
     /** Marks [uid] online now and offline automatically if the connection drops. */
     suspend fun trackPresence(code: String, uid: String) {}
+
+    /** Deletes a room that nobody needs any more. */
+    suspend fun remove(code: String) {}
 }
 
 /** Thread-safe in-memory backend used by unit tests (and handy for local demos). */
@@ -28,6 +31,7 @@ class InMemoryRoomBackend(private val clock: () -> Long = { System.currentTimeMi
     private val rooms = MutableStateFlow<Map<String, Room>>(emptyMap())
     override fun now() = clock()
     override fun observe(code: String): Flow<Room?> = rooms.map { it[code] }
+    override suspend fun remove(code: String) { rooms.value = rooms.value - code }
     override suspend fun transact(code: String, change: (Room?) -> Room?): Room? = synchronized(this) {
         val next = change(rooms.value[code]) ?: return null
         rooms.value = rooms.value + (code to next)

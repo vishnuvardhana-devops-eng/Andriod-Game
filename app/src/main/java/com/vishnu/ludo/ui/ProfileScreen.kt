@@ -76,6 +76,12 @@ fun ProfileScreen(
     onSignOut: (() -> Unit)?,
     onDeleteAccount: ((done: (String?) -> Unit) -> Unit)? = null,
     onPrivacyOptions: (() -> Unit)? = null,
+    /** Cloud-save line under the account, e.g. "Progress saved to your account". */
+    syncText: String? = null,
+    /** Price of "Remove ads" (null hides the offer), and whether it is already bought. */
+    removeAdsPrice: String? = null,
+    adsRemoved: Boolean = false,
+    onRemoveAds: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -161,6 +167,9 @@ fun ProfileScreen(
                 Card {
                     CardTitle("Account")
                     Text(account ?: "Signed in", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (syncText != null) {
+                        Text(syncText, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "Sign out",
@@ -194,6 +203,19 @@ fun ProfileScreen(
                     }
                 }
             }
+            if (adsRemoved || removeAdsPrice != null) {
+                Spacer(Modifier.height(14.dp))
+                Card {
+                    CardTitle("Ads")
+                    if (adsRemoved) {
+                        Text("Ads removed. Thank you for supporting Ludo Masti! ❤️", color = Color.White, fontSize = 14.sp)
+                    } else {
+                        Text("No banner and no ads between matches. Optional videos for coins stay.", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Spacer(Modifier.height(10.dp))
+                        GoldButton("REMOVE ADS · $removeAdsPrice", onRemoveAds)
+                    }
+                }
+            }
             if (onPrivacyOptions != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -211,7 +233,7 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete your account?") },
-            text = { Text("This permanently deletes your Ludo Masti account, and wipes your name, avatar, coins, stats and shop items from this phone. This can't be undone.") },
+            text = { Text("This permanently deletes your Ludo Masti account and its saved progress (name, avatar, coins, stats and shop items), on this phone and in the cloud. This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -230,8 +252,8 @@ fun ProfileScreen(
             title = { Text("Sign out?") },
             text = {
                 Text(
-                    if (isGuest) "You're playing as a guest. If you sign out, this guest account can't be signed back into. Your coins and stats stay on this phone."
-                    else "You can sign back in any time. Your coins and stats stay on this phone."
+                    if (isGuest) "You're playing as a guest. A guest account can't be signed back into, so its coins and stats will be lost. Sign in with Google to keep your progress."
+                    else "Your coins, stats and shop items are saved to your account. Sign in again (on this or any phone) to get them back."
                 )
             },
             confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out") } },

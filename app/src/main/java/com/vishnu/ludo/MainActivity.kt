@@ -34,6 +34,10 @@ import com.vishnu.ludo.ui.WelcomeScreen
 import com.vishnu.ludo.ui.AvatarMakerScreen
 import com.vishnu.ludo.ui.AvatarLook
 import com.vishnu.ludo.ads.Ads
+import com.vishnu.ludo.ads.AdBanner
+import com.vishnu.ludo.billing.Billing
+import com.vishnu.ludo.online.CloudSave
+import android.widget.Toast
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -62,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var profile: ProfileStore
     private lateinit var economy: EconomyStore
     private lateinit var ads: Ads
+    private lateinit var billing: Billing
+    private var cloud: CloudSave? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -72,15 +78,21 @@ class MainActivity : ComponentActivity() {
         economy = EconomyStore(this)
         ads = Ads(this)
         ads.start(this)
+        billing = Billing(this) { owned -> ads.setRemoved(owned) }
+        billing.start()
         vm.onMatchFinished = {
             profile.record(it)
             economy.add(it.coins.total)
             ads.onMatchFinished()
+            Track.event("match_finished", "mode" to "computer", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
         }
         auth = AuthManager(this)
+        if (auth.available) cloud = CloudSave(this, profile, economy)
         onlineVm.onMatchFinished = {
             profile.record(it)
             economy.add(it.coins.total)
+            ads.onMatchFinished()
+            Track.event("match_finished", "mode" to "online", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
         }
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
 
@@ -92,10 +104,13 @@ class MainActivity : ComponentActivity() {
             var editAvatar by rememberSaveable { mutableStateOf(false) }
             // Everyone signs in first (when this build has Firebase), then makes their own avatar once.
             val needsSignIn = auth.available && auth.user == null
-            val needsAvatar = !needsSignIn && !AvatarLook.isLook(profile.avatar)
+            // Wait for a returning player's saved avatar before asking them to make a new one.
+            val needsAvatar = !needsSignIn && cloud?.restoring != true && !AvatarLook.isLook(profile.avatar)
             LaunchedEffect(auth.user?.uid) {
                 val u = auth.user ?: return@LaunchedEffect
                 onlineVm.attach(RoomService(FirebaseRoomBackend()), u.uid)
+                // Bring back this account's saved progress (stats, coins, shop items) before anything else.
+                cloud?.attach(u.uid)
                 // First sign-in with Google: use the account's first name if the profile is still default.
                 if (profile.name == "Player") u.name?.substringBefore(' ')?.let { profile.updateName(it) }
             }
@@ -119,13 +134,32 @@ class MainActivity : ComponentActivity() {
                 else -> Screen.MENU
             }
 
-            // Between-matches ad: only when leaving a finished game for the home page.
+            // Between-matches ad: only when leaving a finished game (vs computer, or an online room).
             var prevScreen by remember { mutableStateOf(screen) }
             LaunchedEffect(screen) {
                 if (prevScreen == Screen.GAME && screen == Screen.MENU) ads.maybeShowInterstitial(this@MainActivity)
                 prevScreen = screen
             }
+            val inRoom = onlineVm.room != null
+            var wasInRoom by remember { mutableStateOf(inRoom) }
+            LaunchedEffect(inRoom) {
+                if (wasInRoom && !inRoom) ads.maybeShowInterstitial(this@MainActivity)
+                wasInRoom = inRoom
+            }
+            billing.message?.let { msg ->
+                LaunchedEffect(msg) {
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    billing.message = null
+                }
+            }
             val scope = rememberCoroutineScope()
+            val doubleCoins: (com.vishnu.ludo.ui.MatchResult, () -> Unit) -> Unit = { result, granted ->
+                ads.showRewarded(this@MainActivity, daily = false) {
+                    economy.add(result.coins.total)
+                    sound.play(com.vishnu.ludo.ui.Fx.WIN)
+                    granted()
+                }
+            }
 
             CompositionLocalProvider(LocalDiceSkin provides economy.dice, LocalBoardTheme provides economy.board) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Palette.gold)) {
@@ -158,8 +192,9 @@ class MainActivity : ComponentActivity() {
                             onOpenShop = { showShop = true },
                             onOpenDaily = { showDaily = true },
                             onOpenOnline = { showOnline = true },
-                            freeCoins = if (ads.rewardReady && ads.rewardsLeft > 0) Ads.REWARD_COINS else null,
+                            freeCoins = if (ads.canShowAds && ads.rewardsLeft > 0) Ads.REWARD_COINS else null,
                             onWatchAd = { ads.showRewarded(this@MainActivity) { coins -> economy.add(coins); sound.play(com.vishnu.ludo.ui.Fx.WIN) } },
+                            bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
                         ) { mode, players, ruleset ->
                             showProfile = false
                             showShop = false
@@ -174,30 +209,45 @@ class MainActivity : ComponentActivity() {
                             onEditAvatar = { editAvatar = true },
                             onSignOut = if (auth.user != null) ({
                                 onlineVm.leaveRoom()
-                                auth.signOut()
+                                cloud?.detach()
                                 showProfile = false
                                 showShop = false
                                 showOnline = false
+                                scope.launch { auth.signOut() }
                             }) else null,
                             onDeleteAccount = if (auth.user != null) ({ done: (String?) -> Unit ->
                                 scope.launch {
+                                    val uid = auth.user?.uid
+                                    onlineVm.leaveRoom()
+                                    // Delete the cloud copy while still signed in (the rules only let the owner do it).
+                                    if (uid != null) cloud?.deleteEverything(uid)
                                     val error = auth.deleteAccount(this@MainActivity)
                                     if (error == null) {
-                                        onlineVm.leaveRoom()
                                         profile.clearAll()
                                         economy.clearAll()
                                         showProfile = false
                                         showShop = false
                                         showOnline = false
+                                    } else if (uid != null) {
+                                        cloud?.restoreAfterFailedDelete(uid)
                                     }
                                     done(error)
                                 }
                             }) else null,
                             onPrivacyOptions = if (ads.privacyOptionsRequired) ({ ads.showPrivacyOptions(this@MainActivity) }) else null,
+                            syncText = when (cloud?.status) {
+                                CloudSave.Status.SYNCED -> "☁️ Progress saved to your account"
+                                CloudSave.Status.SYNCING -> "☁️ Saving progress…"
+                                CloudSave.Status.OFFLINE -> "Offline · progress will sync when you're back online"
+                                else -> null
+                            },
+                            removeAdsPrice = billing.price,
+                            adsRemoved = ads.adsRemoved,
+                            onRemoveAds = { billing.buy(this@MainActivity) },
                         ) { showProfile = false }
                         Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
-                        Screen.GAME -> GameScreen(vm, soundOn, toggle)
+                        Screen.GAME -> GameScreen(vm, soundOn, toggle, onDoubleCoins = doubleCoins)
                     }
                 }
                 if (showDaily && screen == Screen.MENU) {
@@ -207,6 +257,11 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        billing.start()
     }
 
     override fun onDestroy() {

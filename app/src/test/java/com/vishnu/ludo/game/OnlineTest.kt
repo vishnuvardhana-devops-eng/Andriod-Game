@@ -7,6 +7,7 @@ import com.vishnu.ludo.online.OnlineReferee
 import com.vishnu.ludo.online.RoomCodec
 import com.vishnu.ludo.online.RoomService
 import com.vishnu.ludo.online.RoomStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -87,6 +88,14 @@ class OnlineTest {
         backend.transact(room.code) { final = it; null }
         assertEquals(RoomStatus.FINISHED, final!!.status)
         assertEquals(3, final!!.game!!.winners.size)
+    }
+
+    @Test fun lastPlayerLeavingDeletesTheRoom() = runBlocking {
+        val code = startTwo()
+        service.leave(code, "alice")
+        assertTrue("room stays while someone is still playing", backend.observe(code).first() != null)
+        service.leave(code, "bob")
+        assertNull("room is deleted once everyone has left", backend.observe(code).first())
     }
 
     private suspend fun startTwo(): String {

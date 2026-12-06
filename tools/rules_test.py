@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Checks database.rules.json against the Firebase emulator.
 # Run:  firebase emulators:start --only database --project demo-ludo   (from the repo root), then:  python3 tools/rules_test.py
+# The emulator answers 401 for a rule that denies (and for a failed .validate).
 import json, base64, urllib.request, sys
 
 BASE = "http://127.0.0.1:9000"
@@ -46,5 +47,12 @@ check("member presence flag write", req("PUT", "rooms/123456/members/bob/online"
 check("ghost member (no name) rejected", req("PUT", "rooms/123456/members/ghost/online", "bob", False), 400 if False else 401)
 bad = json.loads(json.dumps(playing)); bad["code"] = "999999"
 check("code must match key", req("PUT", "rooms/123456", "alice", bad), 401)
+save = {"profile": {"name": "Alice", "played": 3, "wins": 2}, "economy": {"coins": 900}, "updatedAt": 5}
+check("player can save own progress", req("PUT", "users/alice/save", "alice", save), 200)
+check("player can read own progress", req("GET", "users/alice/save", "alice"), 200)
+check("others cannot read someone's progress", req("GET", "users/alice/save", "bob"), 401)
+check("others cannot overwrite someone's progress", req("PUT", "users/alice/save", "bob", save), 401)
+check("save must have profile, economy and updatedAt", req("PUT", "users/alice/save", "alice", {"profile": {"name": "x"}}), 401)
+check("player can delete own data", req("DELETE", "users/alice", "alice"), 200)
 print(f"{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)

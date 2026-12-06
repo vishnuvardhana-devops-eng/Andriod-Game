@@ -181,9 +181,13 @@ class AuthManager(private val context: Context) {
         }
     }
 
-    fun signOut() {
+    /** Signs out and forgets the chosen Google account, so the next sign-in shows the account picker again. */
+    suspend fun signOut() {
         auth?.signOut()
         phoneStep = PhoneStep.EnterNumber
+        runCatching {
+            CredentialManager.create(context).clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+        }
     }
 
     private fun friendly(e: Throwable?): String {

@@ -47,15 +47,20 @@ class ProfileStore(context: Context) {
     var stats by mutableStateOf(loadStats())
         private set
 
+    /** Called after any change, so the cloud save can upload it. */
+    var onChanged: (() -> Unit)? = null
+
     fun updateName(value: String) {
         val clean = value.trim().take(MAX_NAME).ifBlank { "Player" }
         name = clean
         prefs.edit().putString("name", clean).apply()
+        onChanged?.invoke()
     }
 
     fun updateAvatar(value: String) {
         avatar = value
         prefs.edit().putString("avatar", value).apply()
+        onChanged?.invoke()
     }
 
     fun record(result: MatchResult) {
@@ -84,7 +89,35 @@ class ProfileStore(context: Context) {
         stats = Stats()
     }
 
-    private fun save(s: Stats) {
+    /** Everything worth keeping across phones, for the cloud save. */
+    fun snapshot(): Map<String, Any> = mapOf(
+        "name" to name,
+        "avatar" to avatar,
+        "played" to stats.played,
+        "wins" to stats.wins,
+        "captures" to stats.captures,
+        "pawnsHome" to stats.pawnsHome,
+        "streak" to stats.streak,
+        "bestStreak" to stats.bestStreak,
+        "quickWins" to stats.quickWins,
+    )
+
+    /** Replaces the local profile with a saved one (without triggering [onChanged]). */
+    fun restore(m: Map<*, *>) {
+        fun int(k: String) = (m[k] as? Number)?.toInt() ?: 0
+        name = (m["name"] as? String)?.takeIf { it.isNotBlank() }?.take(MAX_NAME) ?: "Player"
+        avatar = (m["avatar"] as? String)?.takeIf { it.isNotBlank() } ?: AVATARS.first()
+        prefs.edit().putString("name", name).putString("avatar", avatar).apply()
+        save(
+            Stats(
+                played = int("played"), wins = int("wins"), captures = int("captures"), pawnsHome = int("pawnsHome"),
+                streak = int("streak"), bestStreak = int("bestStreak"), quickWins = int("quickWins"),
+            ),
+            notify = false,
+        )
+    }
+
+    private fun save(s: Stats, notify: Boolean = true) {
         stats = s
         prefs.edit()
             .putInt("played", s.played)
@@ -95,6 +128,7 @@ class ProfileStore(context: Context) {
             .putInt("bestStreak", s.bestStreak)
             .putInt("quickWins", s.quickWins)
             .apply()
+        if (notify) onChanged?.invoke()
     }
 
     private fun loadStats() = Stats(

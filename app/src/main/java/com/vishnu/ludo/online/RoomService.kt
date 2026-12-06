@@ -47,7 +47,7 @@ class RoomService(val backend: RoomBackend) {
 
     /** Leaving the lobby removes you; leaving a running game just marks you offline (the table plays for you). */
     suspend fun leave(code: String, uid: String) {
-        backend.transact(code) { room ->
+        val after = backend.transact(code) { room ->
             when {
                 room == null || uid !in room.members -> null
                 room.status == RoomStatus.LOBBY -> {
@@ -58,6 +58,10 @@ class RoomService(val backend: RoomBackend) {
                 }
                 else -> room.copy(members = room.members + (uid to room.members.getValue(uid).copy(online = false)))
             }
+        }
+        // The last player to leave deletes the room, so old rooms do not fill up the database.
+        if (after != null && after.members.values.none { it.online }) {
+            backend.remove(code)
         }
     }
 

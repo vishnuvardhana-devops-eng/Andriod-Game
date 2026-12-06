@@ -180,7 +180,7 @@ private fun SignIn(
     title: String = "Play Ludo with friends",
     subtitle: String = "Sign in so your friends can find you in rooms",
 ) {
-    val activity = LocalContext.current as Activity
+    val activity = androidx.activity.compose.LocalActivity.current ?: return
     val scope = rememberCoroutineScope()
     AppIcon(96.dp)
     Spacer(Modifier.height(14.dp))
@@ -431,7 +431,7 @@ private fun OnlineHome(auth: AuthManager, online: OnlineViewModel, profile: Prof
     Spacer(Modifier.height(10.dp))
     online.lobbyError?.let { ErrorText(it) }
     Spacer(Modifier.height(6.dp))
-    SmallLink("Sign out") { auth.signOut() }
+    // Signing out lives in Profile, where it also keeps your progress safe in the cloud.
 }
 
 @Composable

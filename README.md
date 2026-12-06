@@ -21,6 +21,21 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
 
+## What's new in v1.5 (Play Store release)
+
+- **Progress follows your account.** Stats, coins and shop items are saved to your sign-in account (Firebase) and
+  come back after signing out, reinstalling or switching phones.
+- **Fixed:** the *Vs Computer* / *Pass & Play* setup no longer hides the START button on normal-size phones; it
+  scrolls, has a back arrow and the phone's Back button returns home. The winner screen has a big **Home** button.
+- **Ads:** videos retry automatically after a failed load, a *Double your coins* video on the winner screen, a home
+  page banner (set `admob.bannerId`), and between-match ads only after a finished match (online ones too).
+- **Remove ads** one-time purchase with Google Play Billing (product ID `remove_ads`).
+- **Crashlytics, Analytics and App Check** (Firebase).
+- Targets **Android 16 (API 36)**, as Google Play requires; current AndroidX, Firebase, AdMob and Kotlin.
+- Release builds refuse to build without the upload key, so a debug-signed bundle can't reach Play by accident.
+- CI: every push to `main` builds the APK, a test-ads APK and the Play Store bundle, and publishes them as the
+  **Latest build** release. See **[PLAY_STORE_CHECKLIST.md](PLAY_STORE_CHECKLIST.md)** for the console steps.
+
 ## What's new in v1.2
 
 - **🌐 Play with friends online.** Create a room and share its 6-digit code (one tap opens WhatsApp or any app).
@@ -154,7 +169,7 @@ From the command line:
 ```bash
 ./gradlew :app:testDebugUnitTest   # rules + bot tests
 ./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug/
-./gradlew :app:assembleRelease     # minified (<1 MB) APK in app/build/outputs/apk/release/
+./gradlew :app:assembleRelease -PallowDebugSigning=true   # local test APK (real releases need the upload key)
 ```
 
 ## Docker
@@ -180,13 +195,13 @@ docker build --target apk --output type=local,dest=out .
 Every push to `main` runs `.github/workflows/docker.yml`. It does three things:
 
 1. Builds the image. The APK, with its tests, is built inside Docker.
-2. Pushes the image to **`ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest`** (plus a `sha-xxxxxxx` tag). Tags named `v*` are pushed too.
+2. Pushes the image to **`ghcr.io/vishnuvardhana-vardheon/andriod-game:latest`** (plus a `sha-xxxxxxx` tag). Tags named `v*` are pushed too.
 3. Uploads `ludo-masti.apk` as a workflow artifact.
 
 Run the published image anywhere:
 
 ```bash
-docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
+docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-vardheon/andriod-game:latest
 ```
 
 > The first time, GHCR makes the package **private**. To pull it without logging in, open GitHub → your profile → **Packages** → `andriod-game` → *Package settings* → change visibility to **Public**.
@@ -198,4 +213,4 @@ docker run -d -p 8080:8080 ghcr.io/vishnuvardhana-devops-eng/andriod-game:latest
 - [ ] Recorded sound effects & background music
 - [ ] Achievements & seasonal events
 - [ ] Emoji reactions / quick chat during matches
-- [ ] Play Store release signing & ads/IAP
+- [x] Play Store release signing & ads/IAP
