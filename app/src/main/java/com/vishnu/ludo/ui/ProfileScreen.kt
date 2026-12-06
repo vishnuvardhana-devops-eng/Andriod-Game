@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,7 +88,21 @@ fun ProfileScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    BackHandler(onBack = onBack)
+    // The name being typed. It is saved whenever the player leaves the field or this screen in any way
+    // (Done, back arrow, phone Back, Edit avatar, Sign out, app sent to background), not only on Done.
+    var nameDraft by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
+    fun commitName() {
+        val clean = nameDraft.trim()
+        if (clean.isNotEmpty() && clean != profile.name) profile.updateName(clean)
+    }
+    val back = { commitName(); onBack() }
+    BackHandler(onBack = back)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) commitName() }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val stats = profile.stats
@@ -103,7 +118,7 @@ fun ProfileScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon("←", onBack)
+                RoundIcon("←", back)
                 Spacer(Modifier.weight(1f))
                 Text("MY PROFILE", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.weight(1f))
@@ -112,7 +127,7 @@ fun ProfileScreen(
             Spacer(Modifier.height(18.dp))
             BigAvatar(profile.avatar, stats.winRate)
             Spacer(Modifier.height(14.dp))
-            NameField(profile)
+            NameField(nameDraft, onChange = { nameDraft = it }, saved = nameDraft.trim() == profile.name, onSave = ::commitName)
             Text(rankTitle(stats.wins), color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
 
             Spacer(Modifier.height(14.dp))
@@ -125,7 +140,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)))
-                    .clickable(onClick = onEditAvatar)
+                    .clickable { commitName(); onEditAvatar() }
                     .padding(horizontal = 22.dp, vertical = 10.dp),
             )
 
@@ -256,7 +271,7 @@ fun ProfileScreen(
                     else "Your coins, stats and shop items are saved to your account. Sign in again (on this or any phone) to get them back."
                 )
             },
-            confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out") } },
+            confirmButton = { TextButton(onClick = { confirmSignOut = false; commitName(); onSignOut() }) { Text("Sign out") } },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
         )
     }
@@ -284,6 +299,16 @@ fun rankTitle(wins: Int): String = when {
 /** Avatar inside a rotating gradient halo, with a ring that fills to the player's win rate. */
 @Composable
 private fun BigAvatar(avatar: String, winRate: Float) {
+    val frame = LocalAvatarFrame.current
+    if (frame.kind != FrameKind.NONE) {
+        // A bought frame replaces the rainbow halo.
+        Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+            Framed(frame, 100.dp) {
+                androidx.compose.animation.AnimatedContent(targetState = avatar, label = "avatarF") { AvatarImage(it, 100.dp) }
+            }
+        }
+        return
+    }
     val spin by rememberInfiniteTransition(label = "halo").animateFloat(
         0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "s",
     )
@@ -321,27 +346,39 @@ private fun BigAvatar(avatar: String, winRate: Float) {
 }
 
 @Composable
-private fun NameField(profile: ProfileStore) {
-    var text by remember(profile.name) { mutableStateOf(profile.name) }
+private fun NameField(text: String, onChange: (String) -> Unit, saved: Boolean, onSave: () -> Unit) {
     val focus = LocalFocusManager.current
     Row(
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.1f))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .border(1.5.dp, if (saved) Color.Transparent else Palette.gold, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
             value = text,
-            onValueChange = { if (it.length <= ProfileStore.MAX_NAME) text = it },
+            onValueChange = { if (it.length <= ProfileStore.MAX_NAME) onChange(it) },
             singleLine = true,
             textStyle = TextStyle(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(Palette.gold),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { profile.updateName(text); focus.clearFocus() }),
-            modifier = Modifier.width(200.dp).onFocusChanged { if (!it.isFocused) profile.updateName(text) },
+            keyboardActions = KeyboardActions(onDone = { onSave(); focus.clearFocus() }),
+            modifier = Modifier.width(190.dp).onFocusChanged { if (!it.isFocused) onSave() },
         )
-        Text("✏️", fontSize = 16.sp)
+        if (saved) {
+            Text("✏️", fontSize = 16.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        } else {
+            // Unsaved change: an explicit save tick.
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF6BE08F), Color(0xFF1EA84B))))
+                    .clickable { onSave(); focus.clearFocus() },
+                contentAlignment = Alignment.Center,
+            ) { Text("✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+        }
     }
 }
 

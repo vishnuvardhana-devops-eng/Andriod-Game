@@ -56,10 +56,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ShopTab(val label: String) { DICE("🎲  Dice"), BOARDS("🏁  Boards") }
+private enum class ShopTab(val label: String) { DICE("🎲 Dice"), BOARDS("🏁 Boards"), PAWNS("♟ Pawns"), FRAMES("🖼 Frames") }
 
 @Composable
-fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {}) {
+fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {}, avatar: String = AVATARS.first()) {
     BackHandler(onBack = onBack)
     var tab by rememberSaveable { mutableStateOf(ShopTab.DICE) }
     var celebrate by remember { mutableIntStateOf(0) }
@@ -90,12 +90,12 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                             .clickable { tab = t }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(t.label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                    ) { Text(t.label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1) }
                 }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "Win matches, capture pawns and claim daily rewards to earn coins.",
+                "Earn coins from matches, missions, the Lucky Spin and daily rewards.",
                 color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
@@ -146,6 +146,40 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
+                        ShopTab.PAWNS -> Cosmetics.pawns.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                                row.forEach { style ->
+                                    ItemCard(
+                                        name = style.name,
+                                        price = style.price,
+                                        owned = style.id in economy.ownedPawns,
+                                        equipped = style.id == economy.pawnId,
+                                        coins = economy.coins,
+                                        onBuy = { if (economy.buyPawn(style)) onBought() },
+                                        onEquip = { economy.equipPawn(style) },
+                                        modifier = Modifier.weight(1f),
+                                    ) { showcase -> PawnPreview(style, showcase) }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        ShopTab.FRAMES -> Cosmetics.frames.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                                row.forEach { frame ->
+                                    ItemCard(
+                                        name = frame.name,
+                                        price = frame.price,
+                                        owned = frame.id in economy.ownedFrames,
+                                        equipped = frame.id == economy.frameId,
+                                        coins = economy.coins,
+                                        onBuy = { if (economy.buyFrame(frame)) onBought() },
+                                        onEquip = { economy.equipFrame(frame) },
+                                        modifier = Modifier.weight(1f),
+                                    ) { _ -> Framed(frame, 62.dp) { AvatarImage(avatar, 62.dp) } }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -178,7 +212,26 @@ private fun DicePreview(skin: DiceSkin, showcase: Int) {
             rolling = false
         }
     }
-    Dice3D(face = face, rolling = rolling, skin = skin, modifier = Modifier.size(86.dp))
+    LudoDice(face = face, rolling = rolling, skin = skin, modifier = Modifier.size(92.dp))
+}
+
+/** Two pawns of the style, hopping when the card is tapped. */
+@Composable
+private fun PawnPreview(style: PawnStyle, showcase: Int) {
+    val hop = remember { Animatable(0f) }
+    LaunchedEffect(showcase) {
+        if (showcase > 0) {
+            hop.snapTo(0f)
+            hop.animateTo(1f, tween(520))
+        }
+    }
+    Canvas(Modifier.size(width = 120.dp, height = 96.dp)) {
+        val u = size.height / 1.45f
+        val lift = kotlin.math.sin(hop.value * Math.PI).toFloat() * u * 0.4f
+        drawOval(Color.White.copy(alpha = 0.08f), topLeft = Offset(size.width * 0.05f, size.height * 0.78f), size = Size(size.width * 0.9f, size.height * 0.2f))
+        drawPawn(Offset(size.width * 0.3f, size.height * 0.9f), u, Palette.red, lift = lift, shape = style.shape)
+        drawPawn(Offset(size.width * 0.7f, size.height * 0.9f), u, Palette.blue, lift = lift * 0.6f, shape = style.shape)
+    }
 }
 
 @Composable

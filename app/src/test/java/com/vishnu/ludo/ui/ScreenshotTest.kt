@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -101,6 +102,28 @@ class ScreenshotTest {
         rule.mainClock.advanceTimeBy(2000)
         rule.onNodeWithText("VS COMPUTER").performClick()
         save("setup_small")
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun gallery() = shoot("gallery") {
+        androidx.compose.foundation.layout.Column(Modifier.background(Palette.bgTop)) {
+            Cosmetics.dice.chunked(5).forEach { row ->
+                androidx.compose.foundation.layout.Row { row.forEachIndexed { i, s -> LudoDice(face = 1 + (i + row.size) % 6, rolling = false, skin = s, modifier = Modifier.size(78.dp)) } }
+            }
+            androidx.compose.foundation.layout.Row {
+                LudoDice(face = 4, rolling = true, modifier = Modifier.size(78.dp))
+            }
+            androidx.compose.foundation.layout.Row {
+                Cosmetics.pawns.forEach { p ->
+                    androidx.compose.foundation.Canvas(Modifier.size(64.dp)) {
+                        drawPawn(androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.92f), size.height / 1.3f, Palette.green, shape = p.shape)
+                    }
+                }
+            }
+            Cosmetics.frames.drop(1).chunked(4).forEach { row ->
+                androidx.compose.foundation.layout.Row { row.forEach { f -> Framed(f, 64.dp) { AvatarImage("🦁", 64.dp) } } }
+            }
+        }
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")

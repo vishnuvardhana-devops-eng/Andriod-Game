@@ -65,6 +65,14 @@ private fun Missions.Kind.emoji(): String = when (this) {
     Missions.Kind.WIN_BIG_TABLE -> "👑"
     Missions.Kind.PLAY_ONLINE -> "🌐"
     Missions.Kind.TOP_TWO -> "🥈"
+    Missions.Kind.ROLL_SIXES -> "🎯"
+    Missions.Kind.FLAWLESS_WIN -> "🛡️"
+    Missions.Kind.BIG_CAPTURE -> "💥"
+    Missions.Kind.WIN_CLASSIC -> "🏅"
+    Missions.Kind.PLAY_QUICK -> "⏱️"
+    Missions.Kind.WIN_STREAK -> "🔥"
+    Missions.Kind.LUCKY_SPIN -> "🎡"
+    Missions.Kind.SHOP_BUY -> "🛍️"
 }
 
 private fun Missions.Kind.jewel(): Jewel = when (this) {
@@ -72,7 +80,11 @@ private fun Missions.Kind.jewel(): Jewel = when (this) {
     Missions.Kind.WIN, Missions.Kind.WIN_BIG_TABLE -> Jewel.AMBER
     Missions.Kind.CAPTURE -> Jewel.RUBY
     Missions.Kind.WIN_QUICK, Missions.Kind.TOP_TWO -> Jewel.AMETHYST
-    Missions.Kind.PLAY_ONLINE -> Jewel.EMERALD
+    Missions.Kind.PLAY_ONLINE, Missions.Kind.LUCKY_SPIN -> Jewel.EMERALD
+    Missions.Kind.ROLL_SIXES, Missions.Kind.PLAY_QUICK -> Jewel.SAPPHIRE
+    Missions.Kind.FLAWLESS_WIN, Missions.Kind.WIN_CLASSIC -> Jewel.AMBER
+    Missions.Kind.BIG_CAPTURE, Missions.Kind.WIN_STREAK -> Jewel.RUBY
+    Missions.Kind.SHOP_BUY -> Jewel.AMETHYST
 }
 
 /** Today's three missions with progress bars, coin rewards and the bonus chest for finishing all of them. */
@@ -176,7 +188,7 @@ private fun MissionCard(st: EconomyStore.MissionStatus, onClaim: () -> Unit) {
         ) { Text(m.kind.emoji(), fontSize = 22.sp) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(m.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(m.title, style = TextStyle(color = Color.White, fontWeight = FontWeight.Black), maxSize = 15.sp, minSize = 11.sp)
             Text(m.hint, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
             Box(

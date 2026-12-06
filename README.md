@@ -17,13 +17,41 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Dice](docs/screenshots/shop_dice.png) | ![Boards](docs/screenshots/shop_boards.png) | ![Daily](docs/screenshots/daily.png) |
 
-| Lucky Spin | Daily missions | |
+| Lucky Spin | Daily missions | Dice, pawns & frames |
 |---|---|---|
-| ![Lucky Spin](docs/screenshots/lucky_spin.png) | ![Missions](docs/screenshots/missions.png) | |
+| ![Lucky Spin](docs/screenshots/lucky_spin.png) | ![Missions](docs/screenshots/missions.png) | ![Cosmetics](docs/screenshots/cosmetics.png) |
 
 | Game setup | Profile | Characters & 3D dice |
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
+
+## What's new in v1.7
+
+- **New dice, Ludo King style.** A chunky face-on dice with deep glossy pips. It hops, tumbles and spins with motion
+  trails while rolling, then lands with a squash-bounce and a shock ring.
+- **14 dice skins** (8 new): Candy Heart (heart pips), Emerald (diamond pips), Cricket Ball, Ice Crystal, Tiger, Lava,
+  Rainbow and Superstar (star pips), plus patterns on the older ones.
+- **More to spend coins on:** two new shop sections:
+  - **Pawns:** Coin Token, Sweetheart, King's Crown, Crystal Gem, Superstar
+  - **Avatar frames**, shown on the home page, the profile and next to you in matches: Gold Ring, Champion Laurel,
+    Neon Pulse, On Fire, Royal Crown, Rainbow Halo, Diamond Elite
+  - plus two new boards: Rose Garden and Midnight Palace
+- **More missions:** 4 a day (bonus chest 300) from a pool of 21, including:
+  - roll sixes
+  - win without losing a pawn
+  - 3 captures in one match
+  - win 2 in a row
+  - spin the wheel
+  - buy something in the Shop
+
+  Online matches now count captures and sixes too.
+- **Fixed: a changed name could be lost.** The profile only saved the name on the keyboard's Done button. It now saves
+  on back, *Edit avatar*, *Sign out* and when the app goes to the background, and shows a ✓ button for unsaved edits.
+- **Fixed: progress could be overwritten.** Signing in on a new phone (or after a reinstall) with a slow network
+  could upload a fresh player over the account's saved progress. The app now waits until the real save has been read.
+  Sign-out also waits for the last upload, while still signed in.
+- **Fixed: the R8 "error occurred when parsing kotlin metadata" warning.** R8 9.5.34 is pinned (Kotlin 2.4 needs R8
+  9.1.29 or newer; AGP 8.13 bundles an older one).
 
 ## What's new in v1.6
 

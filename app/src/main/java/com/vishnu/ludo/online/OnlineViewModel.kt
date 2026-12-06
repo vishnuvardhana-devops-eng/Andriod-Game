@@ -75,6 +75,10 @@ class OnlineViewModel : ViewModel(), GameController {
     private var updates = Channel<Room>(Channel.UNLIMITED)
     private var shownSeq = -1
     private var reported = false
+    /** The local player's sixes, captures and lost pawns in the current match (from the animated updates). */
+    private var mySixes = 0
+    private var myCaptures = 0
+    private var myLost = 0
     private var nextId = 0L
     private var myRollPending = false
 
@@ -141,6 +145,7 @@ class OnlineViewModel : ViewModel(), GameController {
         stopObserving()
         shownSeq = -1
         reported = false
+        mySixes = 0; myCaptures = 0; myLost = 0
         lastResult = null
         effects = emptyList()
         banner = null
@@ -213,6 +218,7 @@ class OnlineViewModel : ViewModel(), GameController {
         rolling = false
         val name = target.player(last.color ?: g.current)?.name ?: "Player"
         if (last.dice == 6) { _fx.tryEmit(Fx.SIX); banner = Banner(nextId++, "SIX!", last.color ?: g.current) }
+        if (last.dice == 6 && last.color == myColor) mySixes++
         if (g.current != last.color) {
             // The roll ended the turn (no moves, or three sixes): hold the dice briefly so everyone sees it.
             state = state?.copy(dice = last.dice, message = "$name rolled ${last.dice} · no moves")
@@ -249,6 +255,8 @@ class OnlineViewModel : ViewModel(), GameController {
             t.color != color && t.progress >= 0 && target.tokens.firstOrNull { it.sameAs(t) }?.inYard == true
         }
         if (captured.isNotEmpty()) {
+            if (color == myColor) myCaptures += captured.size
+            myLost += captured.count { it.color == myColor }
             _fx.tryEmit(Fx.CAPTURE)
             captured.forEach { effect(EffectKind.CAPTURE, BoardGeometry.tokenCenter(it), it.color) }
             banner = Banner(nextId++, "CAPTURED!", color)
@@ -307,10 +315,12 @@ class OnlineViewModel : ViewModel(), GameController {
             val result = MatchResult(
                 rank = g.winners.indexOf(me) + 1,
                 players = g.seats.size,
-                captures = 0,
+                captures = myCaptures,
                 pawnsHome = (0 until TOKENS_PER_PLAYER).count { g.tokens[me.ordinal * TOKENS_PER_PLAYER + it] == FINISH },
                 ruleset = g.ruleset,
                 online = true,
+                sixes = mySixes,
+                pawnsLost = myLost,
             )
             lastResult = result
             onMatchFinished?.invoke(result)

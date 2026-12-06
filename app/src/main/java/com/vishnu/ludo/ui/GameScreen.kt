@@ -161,6 +161,7 @@ private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirro
         turnSerial = vm.turnSerial,
         onTimeout = { vm.autoPlay(vm.turnSerial) },
         turnSeconds = vm.turnSeconds,
+        frame = if (vm.isYou(player)) LocalAvatarFrame.current else null,
     )
 }
 

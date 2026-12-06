@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
             // Pop the daily calendar automatically once per launch when a reward is waiting.
             var showDaily by rememberSaveable { mutableStateOf(economy.daily().available) }
             var showSpin by rememberSaveable { mutableStateOf(false) }
+            var signingOut by remember { mutableStateOf(false) }
             var showMissions by rememberSaveable { mutableStateOf(false) }
             val toggle = {
                 soundOn = !soundOn
@@ -167,7 +168,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            CompositionLocalProvider(LocalDiceSkin provides economy.dice, LocalBoardTheme provides economy.board) {
+            CompositionLocalProvider(
+                LocalDiceSkin provides economy.dice,
+                LocalBoardTheme provides economy.board,
+                com.vishnu.ludo.ui.LocalPawnStyle provides economy.pawn,
+                com.vishnu.ludo.ui.LocalAvatarFrame provides economy.frame,
+            ) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Palette.gold)) {
               Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
@@ -217,11 +223,16 @@ class MainActivity : ComponentActivity() {
                             onEditAvatar = { editAvatar = true },
                             onSignOut = if (auth.user != null) ({
                                 onlineVm.leaveRoom()
-                                cloud?.detach()
                                 showProfile = false
                                 showShop = false
                                 showOnline = false
-                                scope.launch { auth.signOut() }
+                                signingOut = true
+                                scope.launch {
+                                    // Upload the latest progress while still signed in, then sign out.
+                                    cloud?.detach()
+                                    auth.signOut()
+                                    signingOut = false
+                                }
                             }) else null,
                             onDeleteAccount = if (auth.user != null) ({ done: (String?) -> Unit ->
                                 scope.launch {
@@ -253,7 +264,7 @@ class MainActivity : ComponentActivity() {
                             adsRemoved = ads.adsRemoved,
                             onRemoveAds = { billing.buy(this@MainActivity) },
                         ) { showProfile = false }
-                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play)
+                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar)
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
                         Screen.GAME -> GameScreen(vm, soundOn, toggle, onDoubleCoins = doubleCoins)
                     }
@@ -274,6 +285,7 @@ class MainActivity : ComponentActivity() {
                 if (showMissions && screen == Screen.MENU) {
                     MissionsDialog(economy, onClose = { showMissions = false }, onFx = sound::play)
                 }
+                if (signingOut) com.vishnu.ludo.ui.BusyOverlay("Saving your progress…")
               }
             }
             }

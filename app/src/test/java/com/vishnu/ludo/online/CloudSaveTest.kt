@@ -20,7 +20,7 @@ class CloudSaveTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val profile = ProfileStore(ctx)
     private val economy = EconomyStore(ctx)
-    private val cloud = CloudSave(ctx, profile, economy, db = null)
+    private val cloud = CloudSave(ctx, profile, economy, remote = null)
 
     private fun win() = profile.record(MatchResult(rank = 1, players = 4, captures = 2, pawnsHome = 4, ruleset = Ruleset.CLASSIC))
 
@@ -59,6 +59,51 @@ class CloudSaveTest {
         profile.updateName("Vishnu")
         cloud.attach("alice")
         assertEquals(1, profile.stats.played)
+        assertEquals("Vishnu", profile.name)
+    }
+
+    @Test fun renamedPlayerKeepsTheNewNameAfterSigningOutAndIn() = runBlocking {
+        cloud.attach("alice")
+        profile.updateName("Vishnu")
+        profile.updateName("Vardhan")
+        cloud.detach()
+        cloud.attach("alice")
+        assertEquals("Vardhan", profile.name)
+    }
+
+    /** A fake cloud that can be switched off. */
+    private class FakeRemote : CloudSave.Remote {
+        val saves = mutableMapOf<String, Map<String, Any>>()
+        var online = true
+        override suspend fun read(uid: String): Result<Map<*, *>?> =
+            if (online) Result.success(saves[uid]) else Result.failure(java.io.IOException("offline"))
+        override suspend fun write(uid: String, save: Map<String, Any>): Boolean { if (online) saves[uid] = save; return online }
+        override suspend fun delete(uid: String): Boolean { saves.remove(uid); return online }
+    }
+
+    @Test fun newPhoneOfflineNeverOverwritesTheAccountSave() = runBlocking {
+        val remote = FakeRemote()
+        // Phone 1: real progress uploaded.
+        val c1 = CloudSave(ctx, profile, economy, remote)
+        c1.attach("alice")
+        win(); win(); win()
+        profile.updateName("Vishnu")
+        c1.detach()
+        val saved = remote.saves["alice"]!!
+        // Phone 2 (fresh install), cloud unreachable at sign-in: plays one match while offline.
+        ctx.getSharedPreferences("cloudsave", Context.MODE_PRIVATE).edit().clear().commit()
+        profile.clearAll(); economy.clearAll()
+        remote.online = false
+        val c2 = CloudSave(ctx, profile, economy, remote)
+        c2.attach("alice")
+        win()
+        assertEquals("the account save is untouched", saved, remote.saves["alice"])
+        c2.detach()
+        assertEquals("still untouched after signing out offline", saved, remote.saves["alice"])
+        // Back online: the real progress comes back.
+        remote.online = true
+        c2.attach("alice")
+        assertEquals(3, profile.stats.played)
         assertEquals("Vishnu", profile.name)
     }
 }

@@ -131,6 +131,7 @@ fun LudoBoard(
                 }
             },
     ) {
+        val pawnShape = LocalPawnStyle.current.shape
         Canvas(Modifier.fillMaxSize()) {
             val u = size.width / (GRID + FRAME * 2)
             val origin = Offset(FRAME * u, FRAME * u)
@@ -163,7 +164,7 @@ fun LudoBoard(
                     isMovable -> abs(sin(phase * PI.toFloat())) * 0.18f * u
                     else -> 0f
                 }
-                drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift)
+                drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift, shape = pawnShape)
             }
         }
         val shown = effects.map { e ->

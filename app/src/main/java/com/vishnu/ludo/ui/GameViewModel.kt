@@ -120,6 +120,9 @@ class GameViewModel : ViewModel(), GameController {
 
     /** Captures made by the local player in the current match. */
     private var myCaptures = 0
+    /** Sixes the local player rolled, and how many of their pawns were captured. */
+    private var mySixes = 0
+    private var myLost = 0
 
     fun start(mode: GameMode, players: List<Player>, ruleset: Ruleset = Ruleset.CLASSIC) {
         gameJob.cancel()
@@ -127,6 +130,8 @@ class GameViewModel : ViewModel(), GameController {
         this.mode = mode
         lastSetup = Triple(mode, players, ruleset)
         myCaptures = 0
+        mySixes = 0
+        myLost = 0
         lastResult = null
         val first = players.indexOfFirst { !it.isBot }.coerceAtLeast(0)
         viewTurns = com.vishnu.ludo.game.BoardGeometry.turnsToBottomLeft(players[first].color)
@@ -204,6 +209,7 @@ class GameViewModel : ViewModel(), GameController {
         val name = s.currentPlayer.name
         val sixes = if (dice == 6) s.consecutiveSixes + 1 else 0
         s = s.copy(dice = dice, consecutiveSixes = sixes)
+        if (dice == 6 && mode == GameMode.VS_COMPUTER && !s.currentPlayer.isBot) mySixes++
 
         if (sixes == 3) {
             state = s.copy(phase = Phase.ANIMATING, message = "Three 6s! $name loses the turn")
@@ -271,6 +277,7 @@ class GameViewModel : ViewModel(), GameController {
 
         if (outcome.captured.isNotEmpty()) {
             if (mode == GameMode.VS_COMPUTER && !before.currentPlayer.isBot) myCaptures += outcome.captured.size
+            if (mode == GameMode.VS_COMPUTER) myLost += outcome.captured.count { c -> before.players.any { p -> p.color == c.color && !p.isBot } }
             _fx.tryEmit(Fx.CAPTURE)
             outcome.captured.forEach { effect(EffectKind.CAPTURE, com.vishnu.ludo.game.BoardGeometry.tokenCenter(it), it.color) }
             showBanner("CAPTURED!", color)
@@ -328,6 +335,8 @@ class GameViewModel : ViewModel(), GameController {
             rank = final.winners.indexOf(me.color) + 1,
             players = final.players.size,
             captures = myCaptures,
+            sixes = mySixes,
+            pawnsLost = myLost,
             pawnsHome = final.homeCount(me.color),
             ruleset = final.ruleset,
         )

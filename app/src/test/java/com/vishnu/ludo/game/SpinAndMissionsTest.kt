@@ -65,20 +65,35 @@ class SpinAndMissionsTest {
             val m = Missions.forDay(d)
             assertEquals(Missions.PER_DAY, m.size)
             assertEquals(m.size, m.map { it.kind }.toSet().size)
-            assertTrue("an easy mission every day", m.any { it.kind == Missions.Kind.PLAY || it.kind == Missions.Kind.PAWNS_HOME })
+            val easy = setOf(Missions.Kind.PLAY, Missions.Kind.PAWNS_HOME, Missions.Kind.LUCKY_SPIN, Missions.Kind.ROLL_SIXES, Missions.Kind.PLAY_QUICK)
+            assertTrue("an easy mission every day", m.any { it.kind in easy })
             assertEquals(m, Missions.forDay(d))
         }
         // Not the same three every day.
         assertTrue((19_000L until 19_030L).map { Missions.forDay(it) }.toSet().size > 10)
     }
 
-    private fun match(rank: Int = 1, players: Int = 4, captures: Int = 3, pawns: Int = 4, quick: Boolean = false, online: Boolean = false) =
-        MatchResult(rank, players, captures, pawns, if (quick) Ruleset.QUICK else Ruleset.CLASSIC, online)
+    private fun match(rank: Int = 1, players: Int = 4, captures: Int = 3, pawns: Int = 4, quick: Boolean = false, online: Boolean = false, sixes: Int = 3, lost: Int = 0) =
+        MatchResult(rank, players, captures, pawns, if (quick) Ruleset.QUICK else Ruleset.CLASSIC, online, sixes, lost)
 
     @Test fun matchesCompleteMissionsAndPayOnce() {
         val e = store()
-        // Play big matches until every mission that a vs-computer 4-player quick win can finish is done.
-        repeat(10) { e.recordMatch(match(quick = true, online = true)) }
+        // Over many days, a busy session finishes every mission: wins in both modes, a spin and a purchase.
+        for (d in 0 until 30) {
+            day = 30_000L + d
+            val e2 = store()
+            e2.clearAll()
+            e2.add(5_000)
+            repeat(6) { e2.recordMatch(match(quick = it % 2 == 0, online = true)) }
+            e2.spin(free = true)
+            e2.buyPawn(com.vishnu.ludo.ui.Cosmetics.pawns[1 + d % 5])
+            assertTrue("day $day: ${e2.missions().filter { !it.done }}", e2.missions().all { it.done })
+        }
+        day = 20_000L
+        repeat(6) { e.recordMatch(match(quick = it % 2 == 0, online = true)) }
+        e.spin(free = true)
+        e.add(5_000)
+        e.buyFrame(com.vishnu.ludo.ui.Cosmetics.frames[1])
         val list = e.missions()
         assertTrue(list.all { it.done })
         val before = e.coins
@@ -97,6 +112,39 @@ class SpinAndMissionsTest {
         assertTrue(e.missions().any { it.progress > 0 })
         day++
         assertTrue(e.missions().all { it.progress == 0 && !it.claimed })
+    }
+
+    @Test fun aLossResetsTheWinStreakMission() {
+        val e = store()
+        // Find a day that has the streak mission.
+        day = (20_000L..21_000L).first { d -> Missions.forDay(d).any { it.kind == Missions.Kind.WIN_STREAK } }
+        val i = e.missions().indexOfFirst { it.mission.kind == Missions.Kind.WIN_STREAK }
+        e.recordMatch(match())
+        assertEquals(1, e.missions()[i].progress)
+        e.recordMatch(match(rank = 2))
+        assertEquals(0, e.missions()[i].progress)
+    }
+
+    @Test fun flawlessWinNeedsNoPawnsLost() {
+        val m = Missions.Mission(Missions.Kind.FLAWLESS_WIN, 1, 200)
+        assertEquals(1, Missions.progressFor(m, Missions.MatchFacts(1, 4, 0, 4, quick = false, online = false, pawnsLost = 0)))
+        assertEquals(0, Missions.progressFor(m, Missions.MatchFacts(1, 4, 0, 4, quick = false, online = false, pawnsLost = 1)))
+    }
+
+    @Test fun boughtPawnsAndFramesAreSavedAndEquipped() {
+        val e = store()
+        e.add(10_000)
+        val gem = com.vishnu.ludo.ui.Cosmetics.pawnById("gem")
+        val crown = com.vishnu.ludo.ui.Cosmetics.frameById("royal")
+        assertTrue(e.buyPawn(gem)); assertTrue(e.buyFrame(crown))
+        assertEquals("gem", e.pawnId); assertEquals("royal", e.frameId)
+        val b = store(); b.clearAll(); b.restore(e.snapshot())
+        assertEquals("gem", b.pawnId); assertEquals("royal", b.frameId)
+        assertTrue("gem" in b.ownedPawns)
+        // Can't afford: nothing changes.
+        val poor = store(); poor.clearAll()
+        assertFalse(poor.buyFrame(com.vishnu.ludo.ui.Cosmetics.frameById("diamond")))
+        assertEquals("none", poor.frameId)
     }
 
     @Test fun lossesStillCountForPlayMissions() {

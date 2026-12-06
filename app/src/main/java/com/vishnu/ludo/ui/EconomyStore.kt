@@ -26,6 +26,14 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         private set
     var boardId by mutableStateOf("royal")
         private set
+    var ownedPawns by mutableStateOf(setOf("pin"))
+        private set
+    var ownedFrames by mutableStateOf(setOf("none"))
+        private set
+    var pawnId by mutableStateOf("pin")
+        private set
+    var frameId by mutableStateOf("none")
+        private set
 
     private var lastClaimDay = -1L
     private var lastIndex = 0
@@ -61,12 +69,16 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         ownedBoards = prefs.getStringSet("ownedBoards", null)?.toSet() ?: setOf("royal")
         diceId = prefs.getString("dice", "classic")!!
         boardId = prefs.getString("board", "royal")!!
+        ownedPawns = prefs.getStringSet("ownedPawns", null)?.toSet() ?: setOf("pin")
+        ownedFrames = prefs.getStringSet("ownedFrames", null)?.toSet() ?: setOf("none")
+        pawnId = prefs.getString("pawn", "pin")!!
+        frameId = prefs.getString("frame", "none")!!
         lastClaimDay = prefs.getLong("lastClaimDay", -1L)
         lastIndex = prefs.getInt("lastIndex", 0)
         spinFreeDay = prefs.getLong("spinFreeDay", -1L)
         spinAdDay = prefs.getLong("spinAdDay", -1L)
         spinAdUsed = prefs.getInt("spinAdUsed", 0)
-        missionDay = prefs.getLong("missionDay", -1L)
+        missionDay = if (prefs.getInt("missionSet", 1) == Missions.SET_VERSION) prefs.getLong("missionDay", -1L) else -1L
         missionProgress = ints(prefs.getString("missionProgress", null))
         missionClaimed = ints(prefs.getString("missionClaimed", null)).map { it != 0 }.toBooleanArray()
         chestClaimed = prefs.getBoolean("chestClaimed", false)
@@ -86,6 +98,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
             .putString("missionProgress", missionProgress.joinToString(","))
             .putString("missionClaimed", missionClaimed.joinToString(",") { if (it) "1" else "0" })
             .putBoolean("chestClaimed", chestClaimed)
+            .putInt("missionSet", Missions.SET_VERSION)
             .apply()
         extrasVersion++
     }
@@ -110,6 +123,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
             spinAdDay = day
         }
         val index = LuckySpin.pick(random)
+        bump(Missions.Kind.LUCKY_SPIN, 1)
         saveExtras()
         add(LuckySpin.PRIZES[index].coins)
         return index
@@ -150,14 +164,20 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     /** Moves today's missions forward after a finished match. Returns how many missions this match completed. */
     fun recordMatch(result: MatchResult): Int {
+        val facts = Missions.MatchFacts(
+            rank = result.rank, players = result.players, captures = result.captures, pawnsHome = result.pawnsHome,
+            quick = result.ruleset == com.vishnu.ludo.game.Ruleset.QUICK, online = result.online,
+            sixes = result.sixes, pawnsLost = result.pawnsLost,
+        )
         val list = missions()
         var completed = 0
         list.forEachIndexed { i, st ->
             if (st.done) return@forEachIndexed
-            val add = Missions.progressFor(
-                st.mission, result.rank, result.players, result.captures, result.pawnsHome,
-                quick = result.ruleset == com.vishnu.ludo.game.Ruleset.QUICK, online = result.online,
-            )
+            if (st.mission.kind == Missions.Kind.WIN_STREAK && !facts.won) {
+                missionProgress[i] = 0
+                return@forEachIndexed
+            }
+            val add = Missions.progressFor(st.mission, facts)
             if (add > 0) {
                 missionProgress[i] = (missionProgress[i] + add).coerceAtMost(st.mission.target)
                 if (missionProgress[i] >= st.mission.target) completed++
@@ -166,6 +186,13 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         saveExtras()
         onChanged?.invoke()
         return completed
+    }
+
+    /** Moves today's missions of [kind] forward (for actions that are not matches). */
+    private fun bump(kind: Missions.Kind, amount: Int) {
+        missions().forEachIndexed { i, st ->
+            if (st.mission.kind == kind && !st.done) missionProgress[i] = (missionProgress[i] + amount).coerceAtMost(st.mission.target)
+        }
     }
 
     /** Collects a finished mission's coins. Returns the coins paid (0 if not ready). */
@@ -189,6 +216,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     val dice: DiceSkin get() = Cosmetics.diceById(diceId)
     val board: BoardTheme get() = Cosmetics.boardById(boardId)
+    val pawn: PawnStyle get() = Cosmetics.pawnById(pawnId)
+    val frame: AvatarFrame get() = Cosmetics.frameById(frameId)
 
     fun daily(): Rewards.DailyState = Rewards.daily(lastClaimDay, lastIndex, today())
 
@@ -213,6 +242,10 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         ownedBoards = setOf("royal")
         diceId = "classic"
         boardId = "royal"
+        ownedPawns = setOf("pin")
+        ownedFrames = setOf("none")
+        pawnId = "pin"
+        frameId = "none"
         lastClaimDay = -1L
         lastIndex = 0
         spinFreeDay = -1L
@@ -239,7 +272,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         coins -= skin.price
         ownedDice = ownedDice + skin.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedDice", ownedDice).apply()
-        onChanged?.invoke()
+        boughtSomething()
         equipDice(skin)
         return true
     }
@@ -250,9 +283,51 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         coins -= theme.price
         ownedBoards = ownedBoards + theme.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedBoards", ownedBoards).apply()
-        onChanged?.invoke()
+        boughtSomething()
         equipBoard(theme)
         return true
+    }
+
+    fun buyPawn(style: PawnStyle): Boolean {
+        if (style.id in ownedPawns) return true
+        if (coins < style.price) return false
+        coins -= style.price
+        ownedPawns = ownedPawns + style.id
+        prefs.edit().putInt("coins", coins).putStringSet("ownedPawns", ownedPawns).apply()
+        boughtSomething()
+        equipPawn(style)
+        return true
+    }
+
+    fun buyFrame(frame: AvatarFrame): Boolean {
+        if (frame.id in ownedFrames) return true
+        if (coins < frame.price) return false
+        coins -= frame.price
+        ownedFrames = ownedFrames + frame.id
+        prefs.edit().putInt("coins", coins).putStringSet("ownedFrames", ownedFrames).apply()
+        boughtSomething()
+        equipFrame(frame)
+        return true
+    }
+
+    fun equipPawn(style: PawnStyle) {
+        if (style.id !in ownedPawns) return
+        pawnId = style.id
+        prefs.edit().putString("pawn", style.id).apply()
+        onChanged?.invoke()
+    }
+
+    fun equipFrame(frame: AvatarFrame) {
+        if (frame.id !in ownedFrames) return
+        frameId = frame.id
+        prefs.edit().putString("frame", frame.id).apply()
+        onChanged?.invoke()
+    }
+
+    private fun boughtSomething() {
+        bump(Missions.Kind.SHOP_BUY, 1)
+        saveExtras()
+        onChanged?.invoke()
     }
 
     fun equipDice(skin: DiceSkin) {
@@ -276,6 +351,11 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "ownedBoards" to ownedBoards.sorted(),
         "dice" to diceId,
         "board" to boardId,
+        "ownedPawns" to ownedPawns.sorted(),
+        "ownedFrames" to ownedFrames.sorted(),
+        "pawn" to pawnId,
+        "frame" to frameId,
+        "missionSet" to Missions.SET_VERSION,
         "lastClaimDay" to lastClaimDay,
         "lastIndex" to lastIndex,
         "spinFreeDay" to spinFreeDay,
@@ -296,6 +376,10 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         ownedBoards = ids("ownedBoards", "royal")
         diceId = (m["dice"] as? String)?.takeIf { it in ownedDice } ?: "classic"
         boardId = (m["board"] as? String)?.takeIf { it in ownedBoards } ?: "royal"
+        ownedPawns = ids("ownedPawns", "pin")
+        ownedFrames = ids("ownedFrames", "none")
+        pawnId = (m["pawn"] as? String)?.takeIf { it in ownedPawns } ?: "pin"
+        frameId = (m["frame"] as? String)?.takeIf { it in ownedFrames } ?: "none"
         lastClaimDay = (m["lastClaimDay"] as? Number)?.toLong() ?: -1L
         lastIndex = (m["lastIndex"] as? Number)?.toInt() ?: 0
         fun long(k: String) = (m[k] as? Number)?.toLong() ?: -1L
@@ -306,7 +390,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         spinFreeDay = long("spinFreeDay")
         spinAdDay = long("spinAdDay")
         spinAdUsed = (m["spinAdUsed"] as? Number)?.toInt() ?: 0
-        missionDay = long("missionDay")
+        missionDay = if ((m["missionSet"] as? Number)?.toInt() == Missions.SET_VERSION) long("missionDay") else -1L
         missionProgress = intList("missionProgress")
         missionClaimed = intList("missionClaimed").map { it != 0 }.toBooleanArray()
         chestClaimed = m["chestClaimed"] as? Boolean ?: false
@@ -318,6 +402,10 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
             .putStringSet("ownedBoards", ownedBoards)
             .putString("dice", diceId)
             .putString("board", boardId)
+            .putStringSet("ownedPawns", ownedPawns)
+            .putStringSet("ownedFrames", ownedFrames)
+            .putString("pawn", pawnId)
+            .putString("frame", frameId)
             .putLong("lastClaimDay", lastClaimDay)
             .putInt("lastIndex", lastIndex)
             .apply()

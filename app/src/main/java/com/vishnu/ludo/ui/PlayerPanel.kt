@@ -66,7 +66,10 @@ fun PlayerPanel(
     turnSerial: Int = 0,
     onTimeout: () -> Unit = {},
     turnSeconds: Int = TURN_SECONDS,
+    /** The local player's bought avatar frame (null for everyone else). */
+    frame: AvatarFrame? = null,
 ) {
+    val framed = frame != null && frame.kind != FrameKind.NONE
     // Turn timer: a ring that drains around the avatar. Runs out -> the game plays for you.
     val timer = remember { Animatable(1f) }
     LaunchedEffect(turnSerial, isTurn) {
@@ -87,7 +90,7 @@ fun PlayerPanel(
                 if (isTurn) {
                     val left = timer.value
                     val ringColor = lerp(Palette.red.base, Palette.green.light, left.coerceIn(0f, 1f))
-                    Canvas(Modifier.size(66.dp)) {
+                    Canvas(Modifier.size(if (framed) 80.dp else 66.dp)) {
                         drawCircle(Color.Black.copy(alpha = 0.35f), style = Stroke(5.dp.toPx()))
                         drawArc(
                             ringColor,
@@ -98,13 +101,16 @@ fun PlayerPanel(
                         )
                     }
                 }
-                PlayerAvatar(
-                    player,
-                    56.dp,
-                    Modifier.border(if (isTurn) 3.dp else 0.dp, Palette.gold, CircleShape),
-                    thinking = isTurn && player.isBot && !rolling,
-                    happy = rank == 1 || (isTurn && diceFace == 6 && !rolling),
-                )
+                val face: @Composable () -> Unit = {
+                    PlayerAvatar(
+                        player,
+                        if (framed) 52.dp else 56.dp,
+                        Modifier.border(if (isTurn && !framed) 3.dp else 0.dp, Palette.gold, CircleShape),
+                        thinking = isTurn && player.isBot && !rolling,
+                        happy = rank == 1 || (isTurn && diceFace == 6 && !rolling),
+                    )
+                }
+                if (framed) Framed(frame!!, 52.dp) { face() } else face()
                 if (rank != null) {
                     Box(
                         Modifier
@@ -135,7 +141,7 @@ fun PlayerPanel(
     var wasRolling by remember { mutableStateOf(false) }
     LaunchedEffect(rolling) {
         if (wasRolling && !rolling) {
-            land.snapTo(1.3f)
+            land.snapTo(1.12f)
             land.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
         }
         wasRolling = rolling
@@ -146,11 +152,11 @@ fun PlayerPanel(
             Modifier
                 .scale(if (canRoll && !rolling) pulse else land.value)
                 .then(
-                    if (isTurn) Modifier.shadow(14.dp, RoundedCornerShape(14.dp), ambientColor = tone.base, spotColor = tone.light)
+                    if (isTurn) Modifier.shadow(14.dp, RoundedCornerShape(16.dp), ambientColor = tone.base, spotColor = tone.light)
                     else Modifier
                 )
-                .size(62.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(68.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     if (isTurn) Brush.verticalGradient(listOf(tone.light, tone.dark))
                     else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f)))
@@ -158,7 +164,7 @@ fun PlayerPanel(
                 .border(
                     if (isTurn && diceFace == 6 && !rolling) 4.dp else 2.dp,
                     if (isTurn) Palette.gold else Color.White.copy(alpha = 0.15f),
-                    RoundedCornerShape(14.dp),
+                    RoundedCornerShape(16.dp),
                 )
                 .clickable(
                     enabled = canRoll,
@@ -168,7 +174,7 @@ fun PlayerPanel(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (isTurn) Dice3D(face = diceFace, rolling = rolling, modifier = Modifier.size(58.dp))
+            if (isTurn) LudoDice(face = diceFace, rolling = rolling, modifier = Modifier.size(70.dp))
         }
     }
 

@@ -420,7 +420,7 @@ private fun ProfileChip(profile: ProfileStore, onClick: () -> Unit) {
             .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarImage(profile.avatar, 38.dp)
+        Framed(LocalAvatarFrame.current, 34.dp) { AvatarImage(profile.avatar, 34.dp) }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(profile.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

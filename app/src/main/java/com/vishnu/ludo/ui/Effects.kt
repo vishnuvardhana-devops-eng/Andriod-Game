@@ -9,6 +9,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -193,5 +197,26 @@ fun Modifier.shine(): Modifier = composed {
                 end = Offset(x, size.height),
             ),
         )
+    }
+}
+
+/** Full-screen dim with a spinner and a message, blocking taps while something finishes. */
+@Composable
+fun BusyOverlay(message: String) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.CircularProgressIndicator(color = Palette.gold)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+            Text(message, color = Color.White, fontWeight = FontWeight.Bold)
+        }
     }
 }
