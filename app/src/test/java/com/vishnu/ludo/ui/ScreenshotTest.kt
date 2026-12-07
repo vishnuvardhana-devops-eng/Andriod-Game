@@ -166,7 +166,25 @@ class ScreenshotTest {
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
     @Test fun profile() = shoot("profile") {
-        ProfileScreen(ProfileStore(ctx()).apply { updateName("Vishnu") }, account = "vishnu@gmail.com", isGuest = false, onEditAvatar = {}, onSignOut = {}, syncText = "☁️ Progress saved to your account", removeAdsPrice = "₹99") {}
+        ProfileScreen(ProfileStore(ctx()).apply { updateName("Vishnu") }, account = "vishnu@gmail.com", isGuest = false, onEditAvatar = {}, onSignOut = {}, syncText = "☁️ Progress saved to your account", removeAdsPrice = "₹99", onOpenAchievements = {}, achievementsBadge = 2, onInvite = {}) {}
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun shopTrial() {
+        val e = EconomyStore(ctx()); e.clearAll()
+        e.startTrial("dice", "gold")
+        shoot("shop_trial") { ShopScreen(e, onBack = {}, onWatchAd = { it() }) }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun findingPlayers() {
+        val vm = com.vishnu.ludo.online.OnlineViewModel()
+        val backend = com.vishnu.ludo.online.InMemoryRoomBackend()
+        vm.attach(com.vishnu.ludo.online.RoomService(backend), "me")
+        vm.quickMatch(com.vishnu.ludo.online.Member("me", "Vishnu", "😎", 0), com.vishnu.ludo.game.Ruleset.CLASSIC, 4)
+        shoot("finding_bot") {
+            SimplePage("QUICK MATCH", {}) { FindingPlayers(vm) {} }
+        }
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
@@ -236,8 +254,8 @@ class ScreenshotTest {
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
     @Test fun seasonPass() {
-        val e = EconomyStore(ctx()); e.addSeasonXp(1700)
-        shoot("season") { SeasonPassDialog(e, onClose = {}, onWatchAd = {}, onSpin = {}) }
+        val e = EconomyStore(ctx()); e.clearAll(); e.addSeasonXp(1700); e.claimSeason(1, gold = false)
+        shoot("season") { SeasonPassDialog(e, onClose = {}, onWatchAd = {}, onSpin = {}, goldPrice = "₹10") }
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")

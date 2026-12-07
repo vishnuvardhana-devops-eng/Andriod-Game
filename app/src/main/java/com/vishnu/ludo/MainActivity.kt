@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
         levelled(gained)
         // Wins online and at coin tables count on the weekly leaderboard.
         val uid = auth.user?.uid
-        if (it.won && (it.online || it.entry > 0) && uid != null) {
+        if (it.won && !it.withBots && (it.online || it.entry > 0) && uid != null) {
             lifecycleScope.launch { leaderboard?.recordWin(uid, profile.name, profile.avatar) }
         }
         ads.onMatchFinished()
@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
                 if (paid > 0) Toast.makeText(this, "👑 VIP daily bonus: +$paid coins", Toast.LENGTH_LONG).show()
             },
             onStarter = { economy.grantItem("dice", "lucky") },
+            onSeasonPass = { economy.unlockGoldPass() },
         )
         billing.start()
         vm.onMatchFinished = { matchFinished(it, "computer") }
@@ -241,6 +242,9 @@ class MainActivity : ComponentActivity() {
             var showSeason by rememberSaveable { mutableStateOf(false) }
             var showAchievements by rememberSaveable { mutableStateOf(false) }
             var showCoins by rememberSaveable { mutableStateOf(false) }
+            // Shop items unlocked with a video are worn for one match: used up when that match ends or is left.
+            val inMatch = vm.state != null || snakesVm.state != null || onlineVm.room?.game != null
+            LaunchedEffect(inMatch) { if (inMatch) economy.beginTrialMatch() else economy.endTrialMatch() }
             val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
@@ -506,8 +510,10 @@ class MainActivity : ComponentActivity() {
                         economy,
                         onClose = { showSeason = false },
                         onFx = sound::play,
-                        onWatchAd = rewarded("season_bonus"),
+                        onWatchAd = rewarded("season_xp"),
                         onSpin = { showSeason = false; showSpin = true },
+                        goldPrice = billing.seasonPassPrice,
+                        onBuyGold = { billing.buySeasonPass(this@MainActivity) },
                     )
                 }
                 if (showAchievements && screen == Screen.PROFILE) {

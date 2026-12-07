@@ -90,10 +90,17 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         private set
     var seasonXp by mutableStateOf(0)
         private set
+    /** Levels whose FREE reward was collected this season. */
     var seasonFree by mutableStateOf<Set<Int>>(emptySet())
         private set
+    /** Levels whose GOLD reward was collected this season. */
     var seasonBonus by mutableStateOf<Set<Int>>(emptySet())
         private set
+    /** The season whose Gold Pass this player bought (0 = none). */
+    var seasonGold by mutableStateOf(0)
+        private set
+    private var seasonVideoDay = -1L
+    private var seasonVideoUsed = 0
 
     private fun rollSeason() {
         val current = com.vishnu.ludo.game.Season.index(today())
@@ -108,34 +115,79 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private fun saveSeason() {
         prefs.edit()
             .putInt("seasonId", seasonId).putInt("seasonXp", seasonXp)
-            .putString("seasonFree", seasonFree.joinToString(",")).putString("seasonBonus", seasonBonus.joinToString(","))
+            .putString("seasonFree", seasonFree.joinToString(",")).putString("seasonGoldClaimed", seasonBonus.joinToString(","))
+            .putInt("seasonGold", seasonGold)
+            .putLong("seasonVideoDay", seasonVideoDay).putInt("seasonVideoUsed", seasonVideoUsed)
             .apply()
     }
 
+    /** True when this season's Gold Pass is unlocked. */
+    fun hasGoldPass(): Boolean { rollSeason(); return seasonGold == seasonId }
+
+    /** Unlocks the current season's gold track (after a Play purchase). Returns false if it already was. */
+    fun unlockGoldPass(): Boolean {
+        rollSeason()
+        if (seasonGold == seasonId) return false
+        seasonGold = seasonId
+        saveSeason()
+        onChanged?.invoke()
+        return true
+    }
+
+    /** Buys this season's Gold Pass with coins. Returns false (changing nothing) if owned or too few coins. */
+    fun buyGoldPassWithCoins(): Boolean {
+        if (hasGoldPass() || coins < com.vishnu.ludo.game.Season.GOLD_PASS_COINS) return false
+        coins -= com.vishnu.ludo.game.Season.GOLD_PASS_COINS
+        prefs.edit().putInt("coins", coins).apply()
+        return unlockGoldPass()
+    }
+
+    /** Adds season XP for a match ([xp] is the match XP; Gold Pass holders get a bonus on top). */
     fun addSeasonXp(xp: Int) {
         rollSeason()
-        seasonXp += xp
+        seasonXp += com.vishnu.ludo.game.Season.earned(xp, seasonGold == seasonId)
         saveSeason()
         onChanged?.invoke()
     }
 
+    /** Season XP videos left today. */
+    fun seasonVideosLeft(): Int =
+        com.vishnu.ludo.game.Season.VIDEO_XP_PER_DAY - if (seasonVideoDay == today()) seasonVideoUsed else 0
+
+    /** A season XP video was watched. Returns the XP given (0 when today's videos are used up). */
+    fun claimSeasonVideo(): Int {
+        if (seasonVideosLeft() <= 0) return 0
+        rollSeason()
+        val day = today()
+        seasonVideoUsed = if (seasonVideoDay == day) seasonVideoUsed + 1 else 1
+        seasonVideoDay = day
+        seasonXp += com.vishnu.ludo.game.Season.VIDEO_XP
+        saveSeason()
+        onChanged?.invoke()
+        return com.vishnu.ludo.game.Season.VIDEO_XP
+    }
+
     fun seasonLevel(): Int { rollSeason(); return com.vishnu.ludo.game.Season.level(seasonXp) }
 
-    /** Free rewards reached but not collected (for the home badge). */
-    fun seasonToCollect(): Int { val l = seasonLevel(); return (1..l).count { it !in seasonFree } }
+    /** Rewards reached but not collected (free, plus gold for pass holders), for the home badge. */
+    fun seasonToCollect(): Int {
+        val l = seasonLevel()
+        return (1..l).count { it !in seasonFree } + if (hasGoldPass()) (1..l).count { it !in seasonBonus } else 0
+    }
 
     /**
-     * Collects a season level's reward ([bonus] = the video track). Returns a short description of what was
+     * Collects a season level's reward ([gold] = the Gold Pass track). Returns a short description of what was
      * given, or null if it can't be collected. A free spin is handed back as "spin" for the caller to open.
      */
-    fun claimSeason(level: Int, bonus: Boolean): String? {
+    fun claimSeason(level: Int, gold: Boolean): String? {
         if (level < 1 || level > seasonLevel()) return null
-        if ((if (bonus) seasonBonus else seasonFree).contains(level)) return null
-        if (bonus) seasonBonus = seasonBonus + level else seasonFree = seasonFree + level
+        if (gold && !hasGoldPass()) return null
+        if ((if (gold) seasonBonus else seasonFree).contains(level)) return null
+        if (gold) seasonBonus = seasonBonus + level else seasonFree = seasonFree + level
         saveSeason()
-        val reward = if (bonus) com.vishnu.ludo.game.Season.bonus(level) else com.vishnu.ludo.game.Season.free(level)
+        val reward = if (gold) com.vishnu.ludo.game.Season.gold(level) else com.vishnu.ludo.game.Season.free(level)
         return when (reward) {
-            is com.vishnu.ludo.game.Season.Reward.Coins -> { add(reward.amount); "+${reward.amount} coins" }
+            is com.vishnu.ludo.game.Season.Reward.Coins -> { add(reward.amount); "+${formatCoins(reward.amount)} coins" }
             is com.vishnu.ludo.game.Season.Reward.FreeSpin -> {
                 // An extra spin: undo today's free-spin use so the wheel can be spun again.
                 spinFreeDay = -1L
@@ -143,8 +195,19 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
                 onChanged?.invoke()
                 "spin"
             }
-            is com.vishnu.ludo.game.Season.Reward.Item -> if (grantItem(reward.kind, reward.id)) "item:${reward.kind}" else { add(reward.fallbackCoins); "+${reward.fallbackCoins} coins" }
+            is com.vishnu.ludo.game.Season.Reward.Item -> if (grantItem(reward.kind, reward.id)) "item:${reward.kind}" else { add(reward.fallbackCoins); "+${formatCoins(reward.fallbackCoins)} coins" }
         }
+    }
+
+    /** Collects every reward that is ready (both tracks). Returns the coins paid and whether a spin/item came too. */
+    fun claimAllSeason(): List<String> {
+        val l = seasonLevel()
+        val out = mutableListOf<String>()
+        for (lv in 1..l) {
+            claimSeason(lv, gold = false)?.let { out += it }
+            if (hasGoldPass()) claimSeason(lv, gold = true)?.let { out += it }
+        }
+        return out
     }
 
     /** Gives an exclusive item. Returns false if it was already owned. */
@@ -192,12 +255,58 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     var freeChestAt by mutableStateOf(0L)
         private set
 
-    /** An item worn for the next match only, after a video in the shop: kind ("dice", "board", "pawn", "frame") to id. */
-    var trial by mutableStateOf<Pair<String, String>?>(null)
+    /**
+     * Items unlocked for ONE match by watching a video in the shop: kind ("dice", "board", "pawn", "frame") to id.
+     * One per kind, so a player can try a dice and a board together. Saved, so leaving the app doesn't lose them.
+     * They are worn in the next match and taken back when that match ends (finished or quit).
+     */
+    var trials by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
-    fun startTrial(kind: String, id: String) { trial = kind to id }
-    private fun endTrial() { trial = null }
+    /** True while a match that wears the trial items is being played. */
+    private var trialsInMatch = false
+
+    fun isTrying(kind: String, id: String): Boolean = trials[kind] == id
+
+    /** A video was watched: wear [id] for the next match. Replaces an earlier trial of the same kind. */
+    fun startTrial(kind: String, id: String) {
+        trials = trials + (kind to id)
+        saveTrials()
+    }
+
+    /** A match has started: the trial items are now being used up. */
+    fun beginTrialMatch() {
+        if (trials.isEmpty() || trialsInMatch) return
+        trialsInMatch = true
+        saveTrials()
+    }
+
+    /** The match the trial items were worn in is over (finished, quit or the app was closed during it). */
+    fun endTrialMatch() {
+        if (!trialsInMatch) return
+        endTrial()
+    }
+
+    private fun endTrial() {
+        trialsInMatch = false
+        if (trials.isEmpty()) return
+        trials = emptyMap()
+        saveTrials()
+    }
+
+    /** The player picked one of their own items of [kind]: stop wearing the trial one (unless a match is using it). */
+    private fun dropTrial(kind: String) {
+        if (trialsInMatch || kind !in trials) return
+        trials = trials - kind
+        saveTrials()
+    }
+
+    private fun saveTrials() {
+        prefs.edit()
+            .putString("trials", trials.entries.joinToString(",") { "${it.key}:${it.value}" })
+            .putBoolean("trialsInMatch", trialsInMatch)
+            .apply()
+    }
 
     /** Bumps whenever the spin or mission state changes, so the UI re-reads it. */
     var extrasVersion by mutableIntStateOf(0)
@@ -239,7 +348,13 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         seasonId = prefs.getInt("seasonId", 0)
         seasonXp = prefs.getInt("seasonXp", 0)
         seasonFree = parseInts(prefs.getString("seasonFree", null))
-        seasonBonus = parseInts(prefs.getString("seasonBonus", null))
+        seasonBonus = parseInts(prefs.getString("seasonGoldClaimed", null))
+        seasonGold = prefs.getInt("seasonGold", 0)
+        seasonVideoDay = prefs.getLong("seasonVideoDay", -1L)
+        seasonVideoUsed = prefs.getInt("seasonVideoUsed", 0)
+        trials = prefs.getString("trials", null).orEmpty().split(',').mapNotNull { e -> e.split(':').takeIf { it.size == 2 }?.let { (k, v) -> k to v } }.toMap()
+        // The app closed in the middle of a trial match: that match used them up.
+        if (prefs.getBoolean("trialsInMatch", false)) { trialsInMatch = true; endTrial() }
     }
 
     private fun parseClaims(raw: String?): Map<String, Int> =
@@ -393,10 +508,10 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     }
 
     // What is worn: a trial item for one match, otherwise the equipped one.
-    val dice: DiceSkin get() = Cosmetics.diceById(trial?.takeIf { it.first == "dice" }?.second ?: diceId)
-    val board: BoardTheme get() = Cosmetics.boardById(trial?.takeIf { it.first == "board" }?.second ?: boardId)
-    val pawn: PawnStyle get() = Cosmetics.pawnById(trial?.takeIf { it.first == "pawn" }?.second ?: pawnId)
-    val frame: AvatarFrame get() = Cosmetics.frameById(trial?.takeIf { it.first == "frame" }?.second ?: frameId.takeIf { ownsFrame(it) } ?: "none")
+    val dice: DiceSkin get() = Cosmetics.diceById(trials["dice"] ?: diceId)
+    val board: BoardTheme get() = Cosmetics.boardById(trials["board"] ?: boardId)
+    val pawn: PawnStyle get() = Cosmetics.pawnById(trials["pawn"] ?: pawnId)
+    val frame: AvatarFrame get() = Cosmetics.frameById(trials["frame"] ?: frameId.takeIf { ownsFrame(it) } ?: "none")
 
     fun daily(): Rewards.DailyState = Rewards.daily(lastClaimDay, lastIndex, today())
 
@@ -438,8 +553,9 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         referralsPaid = 0
         lastPrizeWeek = ""
         achievementsClaimed = emptyMap()
-        seasonId = 0; seasonXp = 0; seasonFree = emptySet(); seasonBonus = emptySet()
-        trial = null
+        seasonId = 0; seasonXp = 0; seasonFree = emptySet(); seasonBonus = emptySet(); seasonGold = 0
+        seasonVideoDay = -1L; seasonVideoUsed = 0
+        trials = emptyMap(); trialsInMatch = false; saveTrials()
         dailyVersion++
         extrasVersion++
     }
@@ -516,6 +632,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     fun equipPawn(style: PawnStyle) {
         if (style.id !in ownedPawns) return
         pawnId = style.id
+        dropTrial("pawn")
         prefs.edit().putString("pawn", style.id).apply()
         onChanged?.invoke()
     }
@@ -525,6 +642,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     fun equipFrame(frame: AvatarFrame) {
         if (!ownsFrame(frame.id)) return
         frameId = frame.id
+        dropTrial("frame")
         prefs.edit().putString("frame", frame.id).apply()
         onChanged?.invoke()
     }
@@ -538,6 +656,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     fun equipDice(skin: DiceSkin) {
         if (skin.id !in ownedDice) return
         diceId = skin.id
+        dropTrial("dice")
         prefs.edit().putString("dice", skin.id).apply()
         onChanged?.invoke()
     }
@@ -545,6 +664,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     fun equipBoard(theme: BoardTheme) {
         if (theme.id !in ownedBoards) return
         boardId = theme.id
+        dropTrial("board")
         prefs.edit().putString("board", theme.id).apply()
         onChanged?.invoke()
     }
@@ -577,7 +697,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "seasonId" to seasonId,
         "seasonXp" to seasonXp,
         "seasonFree" to seasonFree.sorted().joinToString(","),
-        "seasonBonus" to seasonBonus.sorted().joinToString(","),
+        "seasonGoldClaimed" to seasonBonus.sorted().joinToString(","),
+        "seasonGold" to seasonGold,
     )
 
     /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
@@ -614,7 +735,9 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         seasonId = (m["seasonId"] as? Number)?.toInt() ?: 0
         seasonXp = (m["seasonXp"] as? Number)?.toInt() ?: 0
         seasonFree = parseInts(m["seasonFree"] as? String)
-        seasonBonus = parseInts(m["seasonBonus"] as? String)
+        seasonBonus = parseInts(m["seasonGoldClaimed"] as? String)
+        // Never lose a bought Gold Pass to an older cloud copy.
+        seasonGold = maxOf(seasonGold, (m["seasonGold"] as? Number)?.toInt() ?: 0)
         prefs.edit().putString("achievements", m["achievements"] as? String ?: "").apply()
         saveSeason()
         prefs.edit().putLong("freeChestAt", freeChestAt).putInt("referralsPaid", referralsPaid).putString("lastPrizeWeek", lastPrizeWeek).apply()

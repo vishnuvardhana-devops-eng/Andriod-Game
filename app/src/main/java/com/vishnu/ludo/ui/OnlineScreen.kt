@@ -108,7 +108,7 @@ fun OnlineScreen(
 }
 
 @Composable
-private fun SimplePage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun SimplePage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     BackHandler(onBack = onBack)
     Box(Modifier.fillMaxSize()) {
         AnimatedBackground(Modifier.fillMaxSize())
@@ -604,7 +604,7 @@ private fun Connecting() {
 
 /** Quick match waiting room: a radar while seats fill with real players, and an honest way out if nobody comes. */
 @Composable
-private fun FindingPlayers(online: OnlineViewModel, onPlaySolo: () -> Unit) {
+internal fun FindingPlayers(online: OnlineViewModel, onPlaySolo: () -> Unit) {
     val room = online.room ?: return
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
@@ -646,7 +646,7 @@ private fun FindingPlayers(online: OnlineViewModel, onPlaySolo: () -> Unit) {
                 if (m != null) {
                     val pop = remember(m.uid) { Animatable(0f) }
                     LaunchedEffect(m.uid) { pop.animateTo(1f, spring(dampingRatio = 0.4f)) }
-                    Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { AvatarImage(m.avatar, 56.dp) }
+                    Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { AvatarImage(if (m.isBot) "🤖" else m.avatar, 56.dp) }
                     Text(m.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 } else {
                     Box(
@@ -659,17 +659,20 @@ private fun FindingPlayers(online: OnlineViewModel, onPlaySolo: () -> Unit) {
         }
     }
     Spacer(Modifier.height(18.dp))
-    if (room.maxPlayers == 4 && room.members.size >= 2 && !full) {
-        Text("The game starts with everyone here after 40 seconds", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-        Spacer(Modifier.height(10.dp))
-    }
-    // Nobody around: say so plainly and offer a game against the computer.
-    if (room.members.size == 1 && waited >= 60) {
+    if (!full) {
+        // Nobody waits forever: computer players take the empty seats after 30 seconds.
+        val left = ((com.vishnu.ludo.online.RoomService.BOT_FILL_MS - (now - room.createdAt)) / 1000).coerceIn(0, 30)
+        val alone = room.humans.size <= 1
         GlassCard {
-            Text("Not many players online right now", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, textAlign = TextAlign.Center)
-            Text("Keep searching, invite a friend, or play solo and come back later.", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            GoldButton("PLAY SOLO", onPlaySolo)
+            Text(
+                if (left > 0) "🤖 " + tr("Starting in {0}s", left) else "🤖 " + tr("Adding a bot…"),
+                color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 15.sp, textAlign = TextAlign.Center,
+            )
+            Text(
+                if (alone) tr("If no one joins, a bot will play with you.")
+                else tr("If the table isn't full, bots will take the empty seats."),
+                color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center,
+            )
         }
         Spacer(Modifier.height(10.dp))
     }

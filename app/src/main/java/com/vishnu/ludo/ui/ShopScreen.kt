@@ -72,7 +72,10 @@ fun ShopScreen(
     onBuyVip: () -> Unit = {},
     onOpenCoins: (() -> Unit)? = null,
 ) {
-    fun tryer(kind: String, id: String): (() -> Unit)? = onWatchAd?.let { w -> { w { economy.startTrial(kind, id); onFx(Fx.HOME) } } }
+    var trialNote by remember { mutableStateOf<String?>(null) }
+    fun tryer(kind: String, id: String, name: String): (() -> Unit)? = onWatchAd?.let { w ->
+        { w { economy.startTrial(kind, id); onFx(Fx.HOME); trialNote = name } }
+    }
     BackHandler(onBack = onBack)
     var tab by rememberSaveable { mutableStateOf(ShopTab.DICE) }
     var celebrate by remember { mutableIntStateOf(0) }
@@ -137,12 +140,12 @@ fun ShopScreen(
                                         name = skin.name,
                                         price = skin.price,
                                         owned = skin.id in economy.ownedDice,
-                                        equipped = skin.id == economy.diceId,
+                                        equipped = skin.id == economy.diceId && "dice" !in economy.trials,
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyDice(skin)) onBought() },
                                         onEquip = { economy.equipDice(skin) },
-                                        onTry = tryer("dice", skin.id),
-                                        trying = economy.trial == ("dice" to skin.id),
+                                        onTry = tryer("dice", skin.id, skin.name),
+                                        trying = economy.isTrying("dice", skin.id),
                                         modifier = Modifier.weight(1f),
                                     ) { showcase -> DicePreview(skin, showcase) }
                                 }
@@ -155,12 +158,12 @@ fun ShopScreen(
                                         name = theme.name,
                                         price = theme.price,
                                         owned = theme.id in economy.ownedBoards,
-                                        equipped = theme.id == economy.boardId,
+                                        equipped = theme.id == economy.boardId && "board" !in economy.trials,
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyBoard(theme)) onBought() },
                                         onEquip = { economy.equipBoard(theme) },
-                                        onTry = tryer("board", theme.id),
-                                        trying = economy.trial == ("board" to theme.id),
+                                        onTry = tryer("board", theme.id, theme.name),
+                                        trying = economy.isTrying("board", theme.id),
                                         modifier = Modifier.weight(1f),
                                     ) { _ -> BoardPreview(theme) }
                                 }
@@ -174,12 +177,12 @@ fun ShopScreen(
                                         name = style.name,
                                         price = style.price,
                                         owned = style.id in economy.ownedPawns,
-                                        equipped = style.id == economy.pawnId,
+                                        equipped = style.id == economy.pawnId && "pawn" !in economy.trials,
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyPawn(style)) onBought() },
                                         onEquip = { economy.equipPawn(style) },
-                                        onTry = tryer("pawn", style.id),
-                                        trying = economy.trial == ("pawn" to style.id),
+                                        onTry = tryer("pawn", style.id, style.name),
+                                        trying = economy.isTrying("pawn", style.id),
                                         modifier = Modifier.weight(1f),
                                     ) { showcase -> PawnPreview(style, showcase) }
                                 }
@@ -193,12 +196,12 @@ fun ShopScreen(
                                         name = frame.name,
                                         price = frame.price,
                                         owned = economy.ownsFrame(frame.id),
-                                        equipped = frame.id == economy.frameId,
+                                        equipped = frame.id == economy.frameId && "frame" !in economy.trials,
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyFrame(frame)) onBought() },
                                         onEquip = { economy.equipFrame(frame) },
-                                        onTry = tryer("frame", frame.id),
-                                        trying = economy.trial == ("frame" to frame.id),
+                                        onTry = tryer("frame", frame.id, frame.name),
+                                        trying = economy.isTrying("frame", frame.id),
                                         modifier = Modifier.weight(1f),
                                     ) { _ -> Framed(frame, 62.dp) { AvatarImage(avatar, 62.dp) } }
                                 }
@@ -211,6 +214,33 @@ fun ShopScreen(
         }
         if (celebrate > 0) {
             androidx.compose.runtime.key(celebrate) { PurchaseBurst() }
+        }
+        trialNote?.let { name ->
+            LaunchedEffect(name) { delay(3200); trialNote = null }
+            TrialToast(name, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(20.dp))
+        }
+    }
+}
+
+/** "Unlocked for your next match" note after a trial video. */
+@Composable
+private fun TrialToast(name: String, modifier: Modifier) {
+    val pop = remember { Animatable(0.6f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.45f)) }
+    Row(
+        modifier
+            .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))))
+            .border(2.dp, Color(0xFF8BF0A9), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("🎟", fontSize = 26.sp)
+        Spacer(Modifier.size(10.dp))
+        Column {
+            Text(tr("{0} unlocked!", name), color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+            Text(tr("It's yours for your next match. Buy it to keep it forever."), color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
         }
     }
 }
@@ -300,6 +330,7 @@ private fun ItemCard(
                 when {
                     name.startsWith("VIP") -> "👑 VIP only"
                     name == "Lucky Charm" -> "🎁 Starter bundle"
+                    name == "Gold Pass" || name == "Champion Arena" -> "🏆 " + tr("GOLD PASS")
                     else -> "🏆 " + tr("SEASON PASS")
                 },
                 color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 12.sp,
@@ -312,7 +343,7 @@ private fun ItemCard(
     var showcase by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val glow by animateFloatAsState(if (equipped) 1f else 0f, spring(stiffness = Spring.StiffnessLow), label = "glow")
+    val glow by animateFloatAsState(if (equipped || trying) 1f else 0f, spring(stiffness = Spring.StiffnessLow), label = "glow")
     val affordable = coins >= price
 
     Column(
@@ -320,7 +351,7 @@ private fun ItemCard(
             .graphicsLayer { translationX = shake.value }
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f))))
-            .border(2.dp, Palette.gold.copy(alpha = 0.25f + glow * 0.75f), RoundedCornerShape(22.dp))
+            .border(2.dp, (if (trying && !owned) Color(0xFF8BF0A9) else Palette.gold).copy(alpha = 0.25f + glow * 0.75f), RoundedCornerShape(22.dp))
             .clickable { showcase++ }
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -328,6 +359,20 @@ private fun ItemCard(
         Box(Modifier.fillMaxWidth().aspectRatio(1.25f), contentAlignment = Alignment.Center) { preview(showcase) }
         Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
         Spacer(Modifier.height(8.dp))
+        if (trying && !owned) {
+            // Unlocked by a video: worn in the next match, then it goes back to the shop.
+            Text(
+                "🎟 " + tr("IN USE · 1 MATCH"),
+                color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))))
+                    .padding(vertical = 8.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+        }
         val (label, bg, enabledAction) = when {
             equipped -> Triple(tr("EQUIPPED"), Brush.verticalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))), null)
             owned -> Triple(tr("USE"), Brush.verticalGradient(listOf(Color(0xFF9B6BFF), Color(0xFF6A35E8))), onEquip)
@@ -367,7 +412,7 @@ private fun ItemCard(
         }
         if (!owned) {
             if (trying) {
-                Text(tr("✓ Trying it next match"), color = Color(0xFF8BF0A9), fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
+                Text(tr("Buy to keep it forever"), color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
             } else if (onTry != null) {
                 Row(
                     Modifier

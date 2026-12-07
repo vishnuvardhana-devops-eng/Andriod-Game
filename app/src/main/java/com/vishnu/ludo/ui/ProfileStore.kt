@@ -42,6 +42,8 @@ data class MatchResult(
     val pawnsLost: Int = 0,
     /** Coin-table entry fee paid by every player (0 = practice, which pays the normal match rewards). */
     val entry: Int = 0,
+    /** Computer players filled empty seats in this online match (such wins don't count on the leaderboard). */
+    val withBots: Boolean = false,
 ) {
     val won: Boolean get() = rank == 1
     val coins: com.vishnu.ludo.game.Rewards.MatchCoins

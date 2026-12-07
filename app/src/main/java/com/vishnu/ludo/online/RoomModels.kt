@@ -12,7 +12,14 @@ data class Member(
     val avatar: String,
     val joinedAt: Long,
     val online: Boolean = true,
-)
+) {
+    /** A computer player added by quick match when nobody else turned up. */
+    val isBot: Boolean get() = uid.startsWith(BOT_PREFIX)
+
+    companion object {
+        const val BOT_PREFIX = "bot_"
+    }
+}
 
 enum class ActionType { START, ROLL, MOVE }
 
@@ -64,4 +71,6 @@ data class Room(
     /** Members in the order they joined (host first). */
     val ordered: List<Member> get() = members.values.sortedWith(compareBy<Member> { it.uid != host }.thenBy { it.joinedAt })
     val isFull: Boolean get() = members.size >= maxPlayers
+    val humans: List<Member> get() = members.values.filter { !it.isBot }
+    val hasBots: Boolean get() = members.values.any { it.isBot }
 }

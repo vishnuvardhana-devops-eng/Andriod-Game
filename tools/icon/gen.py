@@ -22,72 +22,110 @@ RED=("#FF5A5F","#C8102E"); GREEN=("#3BD67F","#0E8A45"); YEL=("#FFD54A","#E0A100"
 
 def lin(x1,y1,x2,y2,a,b): return ("lin",x1,y1,x2,y2,[(0,a),(1,b)])
 
+def ellipse_path(cx, cy, rx, ry):
+    return f"M{cx-rx},{cy} a{rx},{ry} 0 1,0 {2*rx},0 a{rx},{ry} 0 1,0 {-2*rx},0 Z"
+
+def ring_segment(cx, cy, r0, r1, a0, a1):
+    """Filled annulus segment between angles a0..a1 (degrees, clockwise from 3 o'clock)."""
+    def pt(r, a):
+        t = math.radians(a); return (round(cx + r*math.cos(t), 3), round(cy + r*math.sin(t), 3))
+    large = 1 if (a1 - a0) % 360 > 180 else 0
+    (x0, y0), (x1, y1) = pt(r1, a0), pt(r1, a1)
+    (x2, y2), (x3, y3) = pt(r0, a1), pt(r0, a0)
+    return (f"M{x0},{y0} A{r1},{r1} 0 {large} 1 {x1},{y1} L{x2},{y2} A{r0},{r0} 0 {large} 0 {x3},{y3} Z")
+
+def star4(cx, cy, r):
+    k = r * 0.28
+    return (f"M{cx},{cy-r} Q{cx+k*0.35},{cy-k*0.35} {cx+r},{cy} Q{cx+k*0.35},{cy+k*0.35} {cx},{cy+r} "
+            f"Q{cx-k*0.35},{cy+k*0.35} {cx-r},{cy} Q{cx-k*0.35},{cy-k*0.35} {cx},{cy-r} Z")
+
 def background():
     L = Layer()
-    L.add(rect_path(0,0,108,108), "#FFF6E5")
-    # Yards.
-    yards = [((0,0),RED),((63,0),GREEN),((63,63),YEL),((0,63),BLUE)]
-    for (x,y),(a,b) in yards:
-        L.add(rect_path(x,y,45,45), lin(x,y,x+45,y+45,a,b))
-        # Inner white yard pad with a pawn spot, peeking into the visible area.
-        ix = x+22 if x==0 else x+5; iy = y+22 if y==0 else y+5
-        L.add(rrect_path(ix,iy,18,18,4), "#FFFFFF", 0.92)
-        L.add(circle_path(ix+9,iy+9,4.2), lin(ix,iy,ix+18,iy+18,a,b))
-    # Home columns (coloured middle lane of each arm).
-    L.add(rect_path(18,51,27,6), RED[0]); L.add(rect_path(51,18,6,27), GREEN[0])
-    L.add(rect_path(63,51,27,6), YEL[0]); L.add(rect_path(51,63,6,27), BLUE[0])
-    # Track cell lines.
-    grid="#D9CBB0"
-    for v in (45,51,57,63):
-        L.add(rect_path(0,v-0.3,45,0.6), grid); L.add(rect_path(63,v-0.3,45,0.6), grid)
-        L.add(rect_path(v-0.3,0,0.6,45), grid); L.add(rect_path(v-0.3,63,0.6,45), grid)
-    for k in range(0,45,6):
-        L.add(rect_path(k-0.3,45,0.6,18), grid); L.add(rect_path(108-k-0.3,45,0.6,18), grid)
-        L.add(rect_path(45,k-0.3,18,0.6), grid); L.add(rect_path(45,108-k-0.3,18,0.6), grid)
-    # Centre triangles.
-    L.add("M45,45 L63,45 L54,54 Z", GREEN[0]); L.add("M63,45 L63,63 L54,54 Z", YEL[0])
-    L.add("M63,63 L45,63 L54,54 Z", BLUE[0]); L.add("M45,63 L45,45 L54,54 Z", RED[0])
-    # Soft vignette so the foreground pops.
-    L.add(rect_path(0,0,108,108), ("rad",54,54,60,[(0,"#00000000"),(0.55,"#00000000"),(1,"#66000000")]))
+    # Deep royal purple with a bright magenta-violet glow behind the hero.
+    L.add(rect_path(0,0,108,108), ("rad",54,50,62,[(0,"#B04DFF"),(0.45,"#6A1FE0"),(1,"#22075E")]))
+    # Sun rays from the centre.
+    n = 18
+    for i in range(n):
+        a0 = 360*i/n; a1 = a0 + 360/n/2
+        t0, t1 = math.radians(a0), math.radians(a1)
+        L.add(f"M54,52 L{54+90*math.cos(t0):.2f},{52+90*math.sin(t0):.2f} L{54+90*math.cos(t1):.2f},{52+90*math.sin(t1):.2f} Z", "#FFFFFF", 0.07)
+    # The four Ludo colours as a glowing ring: says "Ludo" at a glance.
+    cols = [RED, GREEN, YEL, BLUE]
+    for i,(a,b) in enumerate(cols):
+        a0 = 180 + 90*i + 3; a1 = a0 + 84
+        L.add(ring_segment(54,54,31.5,35.5,a0,a1), "#000000", 0.22)
+        L.add(ring_segment(54,53,31.5,35.5,a0,a1), lin(54-36,53-36,54+36,53+36,a,b))
+    # Soft inner glow disc.
+    L.add(circle_path(54,53,30), ("rad",54,44,32,[(0,"#FFFFFF44"),(1,"#FFFFFF00")]))
     return L
 
-def dice(L, cx, cy, s, pips_col="#E8292F"):
+def dice(L, cx, cy, s):
     x,y = cx-s/2, cy-s/2
-    L.add(rrect_path(x+1.2,y+2.2,s,s,s*0.22), "#000000", 0.28)              # shadow
-    L.add(rrect_path(x,y+1.6,s,s,s*0.22), "#C9C2D6")                       # side
-    L.add(rrect_path(x,y,s,s,s*0.22), lin(x,y,x+s,y+s,"#FFFFFF","#ECE7F5")) # face
-    L.add(rrect_path(x+s*0.08,y+s*0.06,s*0.84,s*0.3,s*0.15), "#FFFFFF", 0.7) # gloss
-    r = s*0.085
-    for (px,py) in [(0.27,0.25),(0.73,0.25),(0.27,0.5),(0.73,0.5),(0.27,0.75),(0.73,0.75)]:
-        L.add(circle_path(x+px*s, y+py*s, r), ("rad", x+px*s-r*0.3, y+py*s-r*0.3, r*1.4, [(0,"#FF6B6B"),(1,"#A30E1A")]))
+    L.add(rrect_path(x+1.6,y+3.2,s,s,s*0.22), "#1A0A40", 0.45)               # shadow
+    L.add(rrect_path(x,y+2.4,s,s,s*0.22), lin(x,y,x+s,y+s,"#D6CCEB","#9C8CC4"))  # side
+    L.add(rrect_path(x,y,s,s,s*0.22), lin(x,y,x+s,y+s,"#FFFFFF","#EDE6FA"))  # face
+    L.add(rrect_path(x+s*0.08,y+s*0.06,s*0.84,s*0.32,s*0.15), "#FFFFFF", 0.75) # gloss
+    r = s*0.1
+    for (px,py) in [(0.27,0.27),(0.73,0.27),(0.5,0.5),(0.27,0.73),(0.73,0.73)]:
+        L.add(circle_path(x+px*s, y+py*s, r), ("rad", x+px*s-r*0.35, y+py*s-r*0.35, r*1.5, [(0,"#FF7A7A"),(1,"#B00E1E")]))
+
+def pawn(L, cx, base, h, cols=("#FF7A7F","#E8293A","#8E0A1C")):
+    """A glossy 3D Ludo pawn; base is the y of its foot, h its height."""
+    light, mid, dark = cols
+    w = h*0.78
+    # Ground shadow.
+    L.add(ellipse_path(cx+1, base+1.2, w*0.62, h*0.1), "#12053A", 0.45)
+    # Foot.
+    L.add(ellipse_path(cx, base-h*0.04, w*0.55, h*0.11), lin(cx-w/2,base,cx+w/2,base,dark,mid))
+    # Body: a bell from the foot up to the collar.
+    top = base - h*0.62
+    bx = w*0.5
+    d = (f"M{cx-bx},{base-h*0.05} C{cx-bx},{base-h*0.3} {cx-w*0.16},{top+h*0.18} {cx-w*0.14},{top} "
+         f"L{cx+w*0.14},{top} C{cx+w*0.16},{top+h*0.18} {cx+bx},{base-h*0.3} {cx+bx},{base-h*0.05} "
+         f"A{bx},{h*0.1} 0 0 1 {cx-bx},{base-h*0.05} Z")
+    L.add(d, lin(cx-bx,top,cx+bx,base,light,dark))
+    # Collar.
+    L.add(ellipse_path(cx, top+h*0.01, w*0.3, h*0.06), lin(cx-w*0.3,top,cx+w*0.3,top,mid,dark))
+    # Head.
+    hr = h*0.22
+    hy = top - hr*0.78
+    L.add(circle_path(cx, hy, hr), ("rad", cx-hr*0.4, hy-hr*0.45, hr*1.6, [(0,light),(0.55,mid),(1,dark)]))
+    # Gloss.
+    L.add(ellipse_path(cx-hr*0.35, hy-hr*0.4, hr*0.38, hr*0.24), "#FFFFFF", 0.7)
+    L.add(f"M{cx-bx*0.62},{base-h*0.12} C{cx-bx*0.6},{base-h*0.32} {cx-w*0.2},{top+h*0.2} {cx-w*0.1},{top+h*0.06} "
+          f"C{cx-w*0.14},{top+h*0.24} {cx-bx*0.42},{base-h*0.3} {cx-bx*0.42},{base-h*0.12} Z", "#FFFFFF", 0.4)
+    return hy - hr
 
 def crown(L, cx, top, w):
     h = w*0.62; x0 = cx-w/2
     d = (f"M{x0},{top+h} L{x0-w*0.04},{top+h*0.18} L{x0+w*0.27},{top+h*0.5} L{cx},{top} "
          f"L{x0+w*0.73},{top+h*0.5} L{x0+w*1.04},{top+h*0.18} L{x0+w},{top+h} Z")
-    L.add(d.replace(f"{top+h}", f"{top+h+0.8}"), "#7A4A00", 0.5)
-    L.add(d, lin(cx, top, cx, top+h, "#FFF1A8", "#E09A00"))
-    L.add(rrect_path(x0, top+h-w*0.06, w, w*0.16, w*0.05), lin(cx,top+h,cx,top+h+w*0.16,"#FFD54A","#B87800"))
+    L.add(d.replace(f"{top+h}", f"{top+h+0.8}"), "#5A2A00", 0.5)
+    L.add(d, lin(cx, top, cx, top+h, "#FFF4B8", "#E59A00"))
+    L.add(rrect_path(x0, top+h-w*0.06, w, w*0.18, w*0.05), lin(cx,top+h,cx,top+h+w*0.18,"#FFD54A","#B87800"))
     for (px,c) in [(0,"#E8292F"),(-0.3,"#1C7FE3"),(0.3,"#1EA84B")]:
-        L.add(circle_path(cx+px*w, top+h+w*0.02, w*0.05), c)
+        L.add(circle_path(cx+px*w, top+h+w*0.03, w*0.055), c)
     for px,py in [(-0.54,0.18),(0,0),(0.54,0.18)]:
-        L.add(circle_path(cx+px*w, top+py*h, w*0.055), "#FFF6D0")
+        L.add(circle_path(cx+px*w, top+py*h, w*0.065), "#FFF6D0")
 
 def foreground():
     L = Layer()
-    # Gold coin "medallion" behind dice for premium feel.
-    L.add(circle_path(54,57,24.5), "#000000", 0.25)
-    L.add(circle_path(54,56,24), lin(30,32,78,80,"#FFF1A8","#C77B00"))
-    L.add(circle_path(54,56,21), ("rad",48,48,26,[(0,"#5B2BD1"),(1,"#1E0E5C")]))
-    g = Layer(); dice(g, 54, 58, 22)
-    L.group(-12, 54, 58, g)
-    crown(L, 54, 26.5, 20)
+    # Dice, tilted, front-left.
+    g = Layer(); dice(g, 43, 63, 23)
+    L.group(-14, 43, 63, g)
+    # Hero pawn with a crown, front-right, overlapping the dice.
+    head_top = pawn(L, 63, 80, 38)
+    crown(L, 63, head_top - 8.2, 15)
+    # Sparkles.
+    L.add(star4(34, 37, 4.2), "#FFFFFF", 0.95)
+    L.add(star4(80, 47, 2.6), "#FFF1B8", 0.9)
+    L.add(circle_path(30, 50, 1.1), "#FFFFFF", 0.8)
     return L
 
 def mono():
     L = Layer()
-    L.add(circle_path(54,56,22), "#000000")
-    crown(L, 54, 26.5, 20)
+    head_top = pawn(L, 58, 80, 40, ("#000000","#000000","#000000"))
+    crown(L, 58, head_top - 8.6, 16)
     return L
 
 # ---------- emitters ----------

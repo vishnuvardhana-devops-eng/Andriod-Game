@@ -36,6 +36,50 @@ class OnlineTest {
         assertEquals(JoinResult.AlreadyStarted, service.join(room.code, cara))
     }
 
+    @Test fun aloneAfterWaitingOneBotJoinsAndTheGameStarts() = runBlocking {
+        val room = service.quickMatch(alice, Ruleset.CLASSIC, 4)
+        assertEquals(1, RoomService.botsNeeded(room))
+        val started = service.fillWithBotsAndStart(room.code, "alice")!!
+        assertEquals(RoomStatus.PLAYING, started.status)
+        assertEquals("1 vs 1 with one bot", 2, started.game!!.seats.size)
+        val bot = started.members.values.single { it.isBot }
+        assertTrue(bot.name.endsWith("(Bot)"))
+        assertNull("only the host fills seats", service.fillWithBotsAndStart(room.code, "bob"))
+        // Rematch: back to the lobby with the same bot, and no second bot is added.
+        val lobby = service.rematch(room.code, "alice")
+        assertEquals(null, lobby) // the game isn't finished yet
+        val finished = backend.transact(room.code) { it!!.copy(status = RoomStatus.FINISHED) }!!
+        val again = service.rematch(finished.code, "alice")!!
+        assertEquals(0, RoomService.botsNeeded(again))
+        assertEquals(2, service.fillWithBotsAndStart(again.code, "alice")!!.game!!.seats.size)
+    }
+
+    @Test fun botsFillTheEmptySeatsWhenOthersJoined() = runBlocking {
+        val room = service.quickMatch(alice, Ruleset.CLASSIC, 4)
+        service.quickMatch(bob, Ruleset.CLASSIC, 4)
+        val started = service.fillWithBotsAndStart(room.code, "alice")!!
+        assertEquals(4, started.game!!.seats.size)
+        assertEquals(2, started.members.values.count { it.isBot })
+        assertEquals(2, started.members.values.map { it.avatar }.filter { it.startsWith("bot:") }.distinct().size)
+    }
+
+    @Test fun botTurnsArePlayedAndBotsNeverKeepARoomAlive() = runBlocking {
+        val room = service.quickMatch(alice, Ruleset.QUICK, 2)
+        var r = service.fillWithBotsAndStart(room.code, "alice")!!
+        // Quick mode starts with pawns out: Alice moves one, then it's the bot's turn.
+        r = service.roll(r.code, "alice", 3)!!
+        r = service.move(r.code, "alice", 0)!!
+        val botColor = r.game!!.current
+        assertTrue(r.members[r.game!!.uidOf(botColor)]!!.isBot)
+        assertNull("a stale seq does nothing", service.botStep(r.code, r.game!!.seq - 1))
+        val rolled = service.botStep(r.code, r.game!!.seq)!!
+        assertEquals(botColor, rolled.game!!.last!!.color)
+        val humanTurn = rolled.copy(game = rolled.game!!.copy(current = PlayerColor.RED, phase = Phase.ROLL))
+        assertNull("bots never play a person's turn", OnlineReferee.botStep(humanTurn, clock))
+        service.leave(r.code, "alice")
+        assertNull("the room is gone once the last person leaves", backend.observe(r.code).first())
+    }
+
     @Test fun onlyCurrentPlayerMayAct() = runBlocking {
         val code = startTwo()
         assertNull(service.roll(code, "bob", 6))

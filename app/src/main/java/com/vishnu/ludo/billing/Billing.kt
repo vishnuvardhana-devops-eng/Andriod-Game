@@ -42,6 +42,8 @@ class Billing(
     private val onVipChanged: (Boolean) -> Unit = {},
     /** The one-time starter bundle was bought (also on restore): give its dice. */
     private val onStarter: () -> Unit = {},
+    /** A Season Gold Pass was bought: unlock the gold track of the current season. */
+    private val onSeasonPass: () -> Unit = {},
 ) : BillingClientStateListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = context.applicationContext.getSharedPreferences("billing", Context.MODE_PRIVATE)
@@ -61,6 +63,10 @@ class Billing(
     var starterPrice by mutableStateOf<String?>(null)
         private set
     var starterOwned by mutableStateOf(false)
+        private set
+
+    /** Season Gold Pass price (null = not available in Play yet). */
+    var seasonPassPrice by mutableStateOf<String?>(null)
         private set
 
     /** Monthly VIP price (null = not available). */
@@ -97,8 +103,9 @@ class Billing(
     }
 
     private suspend fun loadProducts() {
-        query(listOf(BuildConfig.REMOVE_ADS_PRODUCT, BuildConfig.STARTER_PRODUCT) + PACKS.map { it.id }, BillingClient.ProductType.INAPP).forEach { details[it.productId] = it }
+        query(listOf(BuildConfig.REMOVE_ADS_PRODUCT, BuildConfig.STARTER_PRODUCT, SEASON_PASS) + PACKS.map { it.id }, BillingClient.ProductType.INAPP).forEach { details[it.productId] = it }
         starterPrice = details[BuildConfig.STARTER_PRODUCT]?.oneTimePurchaseOfferDetails?.formattedPrice
+        seasonPassPrice = details[SEASON_PASS]?.oneTimePurchaseOfferDetails?.formattedPrice
         query(listOf(VIP), BillingClient.ProductType.SUBS).forEach { details[it.productId] = it }
         price = details[BuildConfig.REMOVE_ADS_PRODUCT]?.oneTimePurchaseOfferDetails?.formattedPrice
         packPrices = PACKS.mapNotNull { p -> details[p.id]?.oneTimePurchaseOfferDetails?.formattedPrice?.let { p.id to it } }.toMap()
@@ -115,6 +122,7 @@ class Billing(
             removeAds.forEach { acknowledge(it) }
             onOwnedChanged(removeAds.any { it.purchaseState == Purchase.PurchaseState.PURCHASED })
             inapp.purchasesList.filter { p -> PACKS.any { it.id in p.products } }.forEach { grantPack(it) }
+            inapp.purchasesList.filter { SEASON_PASS in it.products }.forEach { grantSeasonPass(it) }
             inapp.purchasesList.filter { BuildConfig.STARTER_PRODUCT in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }.forEach { grantStarter(it) }
         }
         val subs = runCatching {
@@ -131,6 +139,7 @@ class Billing(
     fun buyPack(activity: Activity, id: String) = launch(activity, id)
     fun buyVip(activity: Activity) = launch(activity, VIP)
     fun buyStarter(activity: Activity) = launch(activity, BuildConfig.STARTER_PRODUCT)
+    fun buySeasonPass(activity: Activity) = launch(activity, SEASON_PASS)
 
     private fun launch(activity: Activity, id: String) {
         val d = details[id] ?: run { message = "Not available right now. Please try again later."; return }
@@ -168,6 +177,7 @@ class Billing(
                     }
                     PACKS.any { it.id in p.products } -> scope.launch { grantPack(p) }
                     BuildConfig.STARTER_PRODUCT in p.products -> scope.launch { grantStarter(p) }
+                    SEASON_PASS in p.products -> scope.launch { grantSeasonPass(p) }
                 }
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { refreshOwned() }
@@ -186,6 +196,19 @@ class Billing(
             onCoins(pack.coins * p.quantity)
             message = "+${pack.coins * p.quantity} coins added. Thank you! ❤️"
             Track.event("coins_purchased", "pack" to pack.id)
+        }
+        runCatching { client.consumePurchase(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) }
+    }
+
+    /** Gold Pass: unlocks the current season's gold track once per purchase token, then is consumed (next season can buy again). */
+    private suspend fun grantSeasonPass(p: Purchase) {
+        if (p.purchaseState != Purchase.PurchaseState.PURCHASED) return
+        val granted = prefs.getStringSet("granted", emptySet())!!
+        if (p.purchaseToken !in granted) {
+            prefs.edit().putStringSet("granted", (granted + p.purchaseToken).toList().takeLast(200).toSet()).commit()
+            onSeasonPass()
+            message = "Gold Pass unlocked! Collect your gold rewards. 🏆"
+            Track.event("season_pass_purchased")
         }
         runCatching { client.consumePurchase(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) }
     }
@@ -217,6 +240,7 @@ class Billing(
         val PACKS = listOf(CoinPack(BuildConfig.COINS_PACK_PRODUCT, 3_000, null))
         const val STARTER_COINS = 5_000
         val VIP: String get() = BuildConfig.VIP_PRODUCT
+        val SEASON_PASS: String get() = BuildConfig.SEASON_PASS_PRODUCT
         const val VIP_DAILY_COINS = 500
     }
 }

@@ -36,7 +36,7 @@ android {
         targetSdk = 36
         // CI passes VERSION_CODE (grows with every build) so every bundle can be uploaded to Play.
         versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 10).coerceAtLeast(10)
-        versionName = "1.9.0"
+        versionName = "1.10.0"
 
         // AdMob. Real IDs live in gradle.properties (admob.appId, admob.rewardedId, admob.interstitialId,
         // admob.bannerId). Missing IDs fall back to Google's test ads (the banner is hidden instead).
@@ -56,6 +56,8 @@ android {
         buildConfigField("String", "COINS_PACK_PRODUCT", "\"" + (prop("billing.coinsPackId") ?: "coins_pack_10") + "\"")
         buildConfigField("String", "STARTER_PRODUCT", "\"" + (prop("billing.starterId") ?: "starter_bundle_10") + "\"")
         buildConfigField("String", "VIP_PRODUCT", "\"" + (prop("billing.vipId") ?: "vip_monthly") + "\"")
+        // Season Gold Pass: a consumable bought once per season (the app remembers which season it unlocked).
+        buildConfigField("String", "SEASON_PASS_PRODUCT", "\"" + (prop("billing.seasonPassId") ?: "season_pass_10") + "\"")
     }
 
     // Release signing: a stable keystore keeps the SHA-1 fixed, which Google and phone sign-in depend on.

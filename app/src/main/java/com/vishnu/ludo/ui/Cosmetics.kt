@@ -83,6 +83,8 @@ object Cosmetics {
         DiceSkin("lucky", "Lucky Charm", -1, Color(0xFFFFF4C2), Color(0xFFFFB627), Color(0xFFB3122A), Color(0xFF0E8A45), Color(0xFF9A5A00), DicePattern.SPARKLE, PipShape.HEART, accent = Color(0xFFFFFFFF), material = DiceMaterial.METAL),
         // Season pass only (price -1: not sold).
         DiceSkin("season", "Season Champion", -1, Color(0xFFB98CFF), Color(0xFF4A1A9C), Color(0xFFFFE27A), Color(0xFFFFE27A), Color(0xFF2A0C66), DicePattern.SPARKLE, PipShape.STAR, glow = true, accent = Color(0xFFFFE9A3), material = DiceMaterial.GLASS),
+        // Season Gold Pass only.
+        DiceSkin("goldpass", "Gold Pass", -1, Color(0xFFFFF6D0), Color(0xFFE5A50A), Color(0xFF3A1270), Color(0xFFB3122A), Color(0xFF7A4A00), DicePattern.SPARKLE, PipShape.STAR, glow = true, accent = Color(0xFFFFFFFF), material = DiceMaterial.METAL),
         DiceSkin("star", "Superstar", 5000, Color(0xFF3B2A8C), Color(0xFF120A3A), Color(0xFFFFD84A), Color(0xFFFFD84A), Color(0xFFFFC83D), DicePattern.SPARKLE, PipShape.STAR, glow = true, accent = Color(0xFFFFE9A3), material = DiceMaterial.METAL),
     )
 

@@ -14,8 +14,39 @@ class RoomService(val backend: RoomBackend) {
     companion object {
         /** A quick-match pointer older than this is a room whose host has gone. */
         const val SLOT_TTL_MS = 25_000L
-        /** A 4-player quick match starts with whoever has joined after this long (if at least 2). */
-        const val FILL_WAIT_MS = 40_000L
+        /**
+         * After this long in quick match, computer players take the empty seats so nobody waits forever:
+         * alone, one bot joins for a 1-vs-1 game; with other people already there, bots fill the rest.
+         */
+        const val BOT_FILL_MS = 30_000L
+
+        /** Names and looks of the computer players (the same characters as in solo play). */
+        val BOT_LOOKS = listOf("Aarav" to "bot:aarav", "Diya" to "bot:diya", "Kabir" to "bot:kabir")
+
+        /** How many bots a waiting quick-match room needs: one when alone, otherwise enough to fill it. */
+        fun botsNeeded(room: Room): Int = when {
+            room.status != RoomStatus.LOBBY || room.isFull -> 0
+            // Alone: one bot for a 1-vs-1 (a rematch keeps the bot that is already there).
+            room.humans.size <= 1 -> if (room.hasBots) 0 else 1
+            else -> room.maxPlayers - room.members.size
+        }
+    }
+
+    /**
+     * The host of a quick-match room that has waited [BOT_FILL_MS]: adds bots (see [botsNeeded]) and starts.
+     * One transaction, so a player joining at the same moment either gets in first or finds the room full.
+     */
+    suspend fun fillWithBotsAndStart(code: String, uid: String): Room? = backend.transact(code) { room ->
+        if (room == null || room.host != uid || room.status != RoomStatus.LOBBY) return@transact null
+        val need = botsNeeded(room)
+        val now = backend.now()
+        val free = BOT_LOOKS.filter { (_, look) -> room.members.values.none { it.avatar == look } }
+        val bots = (0 until need).map { i ->
+            val (name, look) = free.getOrElse(i) { BOT_LOOKS[i % BOT_LOOKS.size] }
+            val id = Member.BOT_PREFIX + OnlineReferee.newCode() + i
+            id to Member(id, "$name (Bot)", look, joinedAt = now + i + 1)
+        }
+        OnlineReferee.start(room.copy(members = room.members + bots), now)
     }
 
 
@@ -116,16 +147,16 @@ class RoomService(val backend: RoomBackend) {
             when {
                 room == null || uid !in room.members -> null
                 room.status == RoomStatus.LOBBY -> {
-                    val rest = room.members - uid
+                    val rest = (room.members - uid).takeIf { r -> r.values.any { !it.isBot } }.orEmpty()
                     // The last person out closes the room (the database rules require at least one member record).
                     if (rest.isEmpty()) room.copy(status = RoomStatus.FINISHED, members = room.members + (uid to room.members.getValue(uid).copy(online = false)))
-                    else room.copy(members = rest, host = if (room.host == uid) rest.values.minBy { it.joinedAt }.uid else room.host)
+                    else room.copy(members = rest, host = if (room.host == uid) rest.values.filter { !it.isBot }.minBy { it.joinedAt }.uid else room.host)
                 }
                 else -> room.copy(members = room.members + (uid to room.members.getValue(uid).copy(online = false)))
             }
         }
         // The last player to leave deletes the room, so old rooms do not fill up the database.
-        if (after != null && after.members.values.none { it.online }) {
+        if (after != null && after.members.values.none { it.online && !it.isBot }) {
             backend.remove(code)
         }
     }
@@ -150,7 +181,7 @@ class RoomService(val backend: RoomBackend) {
             room.status == RoomStatus.LOBBY -> room
             room.status != RoomStatus.FINISHED -> null
             else -> {
-                val here = room.members.filterValues { it.online }.ifEmpty { room.members.filterKeys { it == uid } }
+                val here = room.members.filterValues { it.online }.takeIf { h -> h.values.any { !it.isBot } }.orEmpty().ifEmpty { room.members.filterKeys { it == uid } }
                 room.copy(
                     status = RoomStatus.LOBBY,
                     game = null,
@@ -160,6 +191,10 @@ class RoomService(val backend: RoomBackend) {
             }
         }
     }
+
+    /** Plays one step of a bot's turn, only if the game is still at [seq] (so two phones never both play it). */
+    suspend fun botStep(code: String, seq: Int): Room? =
+        backend.transact(code) { it?.takeIf { r -> r.game?.seq == seq }?.let { r -> OnlineReferee.botStep(r, backend.now()) } }
 
     suspend fun autoPlayIfStale(code: String): Room? =
         backend.transact(code) { it?.let { r -> OnlineReferee.autoPlay(r, backend.now()) } }

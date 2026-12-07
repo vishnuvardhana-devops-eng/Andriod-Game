@@ -17,3 +17,4 @@ app/google-services.json
 
 # Firebase emulator logs
 *-debug.log
+.kotlin/

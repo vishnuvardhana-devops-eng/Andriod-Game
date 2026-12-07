@@ -20,6 +20,9 @@ object OnlineReferee {
     /** A player has this long to act before the table plays the move for them. */
     const val TURN_TIMEOUT_MS = 30_000L
 
+    /** A bot's turn is played by the host's phone; if that phone is gone, any phone plays it after this long. */
+    const val BOT_FALLBACK_MS = 8_000L
+
     /** Seats for 2, 3 and 4 players: two players sit in opposite corners, like the classic board. */
     fun seatColors(count: Int): List<PlayerColor> = when (count) {
         2 -> listOf(PlayerColor.RED, PlayerColor.YELLOW)
@@ -50,7 +53,7 @@ object OnlineReferee {
         val order = g.seatOrder
         val players = order.map { c ->
             val m = members[g.seats.getValue(c)]
-            Player(c, m?.name ?: "Player", isBot = false, avatar = m?.avatar ?: "😎")
+            Player(c, m?.name ?: "Player", isBot = m?.isBot == true, avatar = m?.avatar ?: "😎")
         }
         val tokens = order.flatMap { c -> (0 until TOKENS_PER_PLAYER).map { id -> Token(c, id, g.tokens[c.ordinal * TOKENS_PER_PLAYER + id]) } }
         return GameState(
@@ -125,7 +128,11 @@ object OnlineReferee {
         val g = room.game ?: return false
         if (room.status != RoomStatus.PLAYING) return false
         val member = g.uidOf(g.current)?.let { room.members[it] }
-        val limit = if (member == null || !member.online) TURN_TIMEOUT_MS / 3 else TURN_TIMEOUT_MS
+        val limit = when {
+            member?.isBot == true -> BOT_FALLBACK_MS
+            member == null || !member.online -> TURN_TIMEOUT_MS / 3
+            else -> TURN_TIMEOUT_MS
+        }
         return now - g.turnStartedAt >= limit
     }
 
@@ -140,6 +147,25 @@ object OnlineReferee {
                 if (rg.phase == Phase.MOVE) bestMove(rolled, now) ?: rolled else rolled
             }
             Phase.MOVE -> bestMove(room, now)
+            else -> null
+        }
+    }
+
+    /**
+     * One step of a bot's turn, played by a phone in the room: roll when it is the bot's turn to roll, or make
+     * the bot's best move after its roll. Null when it is not a bot's turn (or someone else already played it).
+     */
+    fun botStep(room: Room, now: Long, random: Random = Random.Default): Room? {
+        val g = room.game ?: return null
+        if (room.status != RoomStatus.PLAYING) return null
+        val botUid = g.uidOf(g.current)?.takeIf { room.members[it]?.isBot == true } ?: return null
+        return when (g.phase) {
+            Phase.ROLL -> roll(room, botUid, random.nextInt(1, 7), now)
+            Phase.MOVE -> {
+                val state = toState(g, room.members)
+                val options = LudoEngine.movableTokens(state, g.dice)
+                if (options.isEmpty()) null else move(room, botUid, BotBrain.choose(state, g.dice, options).id, now)
+            }
             else -> null
         }
     }

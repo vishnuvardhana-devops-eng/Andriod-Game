@@ -194,6 +194,97 @@ class SpinAndMissionsTest {
         assertEquals("classic", e.dice.id)
     }
 
+    @Test fun trialsOfDifferentKindsWorkTogetherAndSurviveARestart() {
+        val e = store(); e.clearAll()
+        e.startTrial("dice", "galaxy")
+        e.startTrial("board", "neon")
+        e.startTrial("dice", "lava") // replaces the earlier dice trial
+        val again = store()
+        assertEquals("lava", again.dice.id)
+        assertEquals("neon", again.board.id)
+        assertTrue(again.isTrying("board", "neon"))
+        // Leaving the shop without playing keeps them; finishing a match uses them all up.
+        again.recordMatch(match())
+        assertEquals("classic", again.dice.id)
+        assertEquals("royal", again.board.id)
+        assertTrue(store().trials.isEmpty())
+    }
+
+    @Test fun quittingTheTrialMatchUsesItUp() {
+        val e = store(); e.clearAll()
+        e.startTrial("pawn", "crown")
+        e.endTrialMatch() // no match started yet: nothing happens
+        assertEquals("crown", e.pawn.id)
+        e.beginTrialMatch()
+        assertEquals("crown", e.pawn.id)
+        e.endTrialMatch() // quit half way
+        assertEquals("pin", e.pawn.id)
+    }
+
+    @Test fun appClosedDuringTheTrialMatchUsesItUp() {
+        val e = store(); e.clearAll()
+        e.startTrial("frame", "neon")
+        e.beginTrialMatch()
+        assertEquals("none", store().frame.id)
+    }
+
+    @Test fun choosingYourOwnItemStopsTheTrial() {
+        val e = store(); e.clearAll()
+        e.startTrial("dice", "galaxy")
+        e.equipDice(com.vishnu.ludo.ui.Cosmetics.diceById("classic"))
+        assertEquals("classic", e.dice.id)
+    }
+
+    // ---------------------------------------------------------------- Season pass
+
+    @Test fun goldPassUnlocksTheGoldTrackAndMoreXp() {
+        val e = store(); e.clearAll()
+        e.addSeasonXp(Season.XP_PER_LEVEL * 2)
+        assertEquals(2, e.seasonLevel())
+        assertNull("gold track is locked", e.claimSeason(1, gold = true))
+        assertEquals(2, e.seasonToCollect())
+        e.add(10_000)
+        val before = e.coins
+        assertTrue(e.buyGoldPassWithCoins())
+        assertEquals(before - Season.GOLD_PASS_COINS, e.coins)
+        assertFalse("only once a season", e.buyGoldPassWithCoins())
+        assertEquals("gold rewards of reached levels are ready", 4, e.seasonToCollect())
+        assertEquals("item:dice", e.claimSeason(1, gold = true))
+        assertTrue("goldpass" in e.ownedDice)
+        // +50% XP with the pass.
+        val xp = e.seasonXp
+        e.addSeasonXp(100)
+        assertEquals(xp + 150, e.seasonXp)
+        e.claimAllSeason()
+        assertEquals(0, e.seasonToCollect())
+    }
+
+    @Test fun goldPassIsForOneSeason() {
+        val e = store(); e.clearAll()
+        day = 20_787L
+        assertTrue(e.unlockGoldPass())
+        assertTrue(e.hasGoldPass())
+        day += Season.DAYS
+        assertFalse(e.hasGoldPass())
+        assertEquals(0, e.seasonLevel())
+    }
+
+    @Test fun seasonVideosAreLimited() {
+        val e = store(); e.clearAll()
+        repeat(Season.VIDEO_XP_PER_DAY) { assertEquals(Season.VIDEO_XP, e.claimSeasonVideo()) }
+        assertEquals(0, e.claimSeasonVideo())
+        day += 1
+        assertEquals(Season.VIDEO_XP, e.claimSeasonVideo())
+    }
+
+    @Test fun seasonDatesAndValue() {
+        assertEquals(java.time.LocalDate.of(2026, 11, 30), Season.startDate(1))
+        assertEquals(java.time.LocalDate.of(2026, 12, 27), Season.endDate(1))
+        assertEquals(java.time.LocalDate.of(2026, 12, 28), Season.startDate(2))
+        assertTrue("the pass is worth far more than it costs", Season.goldValue > Season.GOLD_PASS_COINS * 3)
+        assertTrue(Season.name(1).isNotBlank() && Season.name(1) != Season.name(2))
+    }
+
     @Test fun tableEntryNeedsTheCoins() {
         val e = store(); e.clearAll()
         val have = e.coins

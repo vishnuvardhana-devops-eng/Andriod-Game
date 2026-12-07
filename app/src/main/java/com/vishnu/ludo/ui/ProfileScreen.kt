@@ -111,6 +111,7 @@ fun ProfileScreen(
     }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
     val stats = profile.stats
 
     Box(Modifier.fillMaxSize()) {
@@ -150,36 +151,38 @@ fun ProfileScreen(
                     .padding(horizontal = 22.dp, vertical = 10.dp),
             )
 
-            Spacer(Modifier.height(14.dp))
-            Card {
-                CardTitle("Statistics · solo & online")
-                val items = listOf(
-                    Triple("🎮", "Played", stats.played.toString()),
-                    Triple("🏆", "Wins", stats.wins.toString()),
-                    Triple("📈", "Win rate", "${(stats.winRate * 100).roundToInt()}%"),
-                    Triple("🔥", "Best streak", stats.bestStreak.toString()),
-                    Triple("⚔️", "Captures", stats.captures.toString()),
-                    Triple("🏠", "Pawns home", stats.pawnsHome.toString()),
-                    Triple("⚡", "Quick wins", stats.quickWins.toString()),
-                    Triple("✨", "Current streak", stats.streak.toString()),
-                )
-                items.chunked(2).forEachIndexed { row, pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                        pair.forEachIndexed { col, (icon, label, value) ->
-                            StatTile(icon, label, value, delayMs = (row * 2 + col) * 70L, modifier = Modifier.weight(1f))
+            Spacer(Modifier.height(16.dp))
+            if (onOpenAchievements != null) {
+                PressableButton(
+                    onClick = onOpenAchievements,
+                    depth = Color(0xFF8A5A00),
+                    face = Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)),
+                    height = 54.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🏅  " + tr("ACHIEVEMENTS"), color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        if (achievementsBadge > 0) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF2D2D)), contentAlignment = Alignment.Center) {
+                                Text("$achievementsBadge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
                         }
                     }
                 }
-                if (stats.played > 0) {
+                Spacer(Modifier.height(12.dp))
+            }
+            PressableButton(
+                onClick = { showStats = true },
+                depth = Color(0xFF3A1A8C),
+                face = Brush.verticalGradient(listOf(Color(0xFF9B6BFF), Color(0xFF6A35E8))),
+                height = 54.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📊  " + tr("STATISTICS"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        "Reset statistics",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .clip(RoundedCornerShape(50))
-                            .clickable { confirmReset = true }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        tr("{0} played · {1} wins", stats.played, stats.wins),
+                        color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -224,25 +227,6 @@ fun ProfileScreen(
                     }
                 }
             }
-            if (onOpenAchievements != null) {
-                Spacer(Modifier.height(14.dp))
-                PressableButton(
-                    onClick = onOpenAchievements,
-                    depth = Color(0xFF8A5A00),
-                    face = Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)),
-                    height = 54.dp,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🏅  " + tr("ACHIEVEMENTS"), color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
-                        if (achievementsBadge > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF2D2D)), contentAlignment = Alignment.Center) {
-                                Text("$achievementsBadge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                            }
-                        }
-                    }
-                }
-            }
             if (onInvite != null) {
                 Spacer(Modifier.height(14.dp))
                 Card {
@@ -284,6 +268,43 @@ fun ProfileScreen(
                 )
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showStats) {
+        GameDialog(tr("STATISTICS"), onClose = { showStats = false }) {
+            Text(tr("Solo & online matches"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            val items = listOf(
+                Triple("🎮", "Played", stats.played.toString()),
+                Triple("🏆", "Wins", stats.wins.toString()),
+                Triple("📈", "Win rate", "${(stats.winRate * 100).roundToInt()}%"),
+                Triple("🔥", "Best streak", stats.bestStreak.toString()),
+                Triple("⚔️", "Captures", stats.captures.toString()),
+                Triple("🏠", "Pawns home", stats.pawnsHome.toString()),
+                Triple("⚡", "Quick wins", stats.quickWins.toString()),
+                Triple("✨", "Current streak", stats.streak.toString()),
+            )
+            items.chunked(2).forEachIndexed { row, pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                    pair.forEachIndexed { col, (icon, label, value) ->
+                        StatTile(icon, label, value, delayMs = (row * 2 + col) * 70L, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            if (stats.played > 0) {
+                Text(
+                    "Reset statistics",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { confirmReset = true }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            GoldButton("OK", { showStats = false })
         }
     }
 

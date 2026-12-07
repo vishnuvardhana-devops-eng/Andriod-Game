@@ -25,6 +25,36 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
 
+## What's new in v1.10
+
+| New icon | Season Gold Pass | Try free for a match | Profile |
+|---|---|---|---|
+| ![Icon](docs/icon-512.png) | ![Season](docs/screenshots/season.png) | ![Trial](docs/screenshots/shop_trial.png) | ![Profile](docs/screenshots/profile.png) |
+
+- **New app icon:** a big glossy red pawn with a gold crown and a 3D dice, on a glowing purple sunburst ringed by the
+  four Ludo colours. Store icon and feature graphic regenerated (`tools/icon/gen.py`, `tools/icon/feature.py`).
+- **Try free = one match:** in the Shop, TRY FREE on any dice, board, pawn or frame plays a video and unlocks that item
+  for your next match ("IN USE · 1 MATCH"). It's taken back when that match ends (finished, quit, or the app closed
+  mid-match). You can try a dice and a board at the same time. Buying with coins keeps an item forever.
+- **Quick match never waits forever:** after 30 seconds, bots take the empty seats.
+  - Alone: one bot joins for a 1-vs-1 game (2- or 4-player search).
+  - Others already at the table: bots fill the remaining seats.
+  - Bots are labelled "(Bot)", play at a human pace from the host's phone (any phone takes over if the host leaves),
+    and wins against bots don't count on the weekly leaderboard.
+- **A real Season Pass:** each 4-week season has a name and dates (Season 1 "Royal Winter", 30 Nov – 27 Dec 2026).
+  - FREE track for everyone: coins, spins, the Season Champion dice (level 10) and Season Laurel frame (level 30).
+  - GOLD track with the Gold Pass: bigger rewards at all 30 levels (20,000+ coins in total), the Gold Pass dice
+    (level 1), the Champion Arena board (level 20) and +50% season XP. Levels already reached pay out at once.
+  - Buy the Gold Pass with Google Play (`season_pass_10`) or with 6,000 coins. "Collect all" button.
+  - Videos now give +50 season XP (3 a day) instead of a second reward row.
+- **Profile:** Statistics moved behind a STATISTICS button (opens all the numbers); Achievements now sits above the
+  Account box.
+
+### Setup only you can do (for v1.10)
+- Play Console product **`season_pass_10`**: in-app product, **consumable** behaviour is handled by the app (it
+  consumes it after unlocking the season), ₹10. Until it exists, the Gold Pass can still be bought with coins.
+- No database rules change: bots are written by the room's host, which the current rules already allow.
+
 ## What's new in v1.9
 
 | Get coins | New boards |

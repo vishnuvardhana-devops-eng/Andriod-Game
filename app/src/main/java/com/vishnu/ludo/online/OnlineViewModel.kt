@@ -39,6 +39,11 @@ import kotlin.random.Random
  * from [OnlineGame.last], so all players see the same dice rolls and pawn hops in the same order.
  */
 class OnlineViewModel : ViewModel(), GameController {
+    companion object {
+        /** How long a bot "thinks" before rolling, and before moving after its roll. */
+        const val BOT_ROLL_MS = 900L
+        const val BOT_MOVE_MS = 650L
+    }
 
     private var service: RoomService? = null
     private var uid: String = ""
@@ -76,6 +81,7 @@ class OnlineViewModel : ViewModel(), GameController {
 
     private var observeJob: Job? = null
     private var watchdogJob: Job? = null
+    private var botJob: Job? = null
     private var replayJob: Job? = null
     private var updates = Channel<Room>(Channel.UNLIMITED)
     private var shownSeq = -1
@@ -132,9 +138,11 @@ class OnlineViewModel : ViewModel(), GameController {
                 if (!r.isPublic || r.status != RoomStatus.LOBBY) break
                 val now = svc.backend.now()
                 if (r.host == uid) {
-                    val enough = r.isFull || (r.maxPlayers == 4 && r.members.size >= 2 && now - r.createdAt >= RoomService.FILL_WAIT_MS)
-                    if (enough) {
+                    if (r.isFull) {
                         runCatching { svc.unlist(r); svc.start(r.code, uid) }
+                    } else if (now - r.createdAt >= RoomService.BOT_FILL_MS) {
+                        // Nobody (or not enough people) came: computer players take the empty seats.
+                        runCatching { svc.unlist(r); svc.fillWithBotsAndStart(r.code, uid) }
                     } else {
                         runCatching { svc.heartbeat(r) }
                     }
@@ -249,6 +257,28 @@ class OnlineViewModel : ViewModel(), GameController {
                 }
             }
         }
+        botJob = viewModelScope.launch {
+            // The host's phone plays the bots' turns, at a human pace, once everyone has seen the last action.
+            var seenSeq = -1
+            var seenAt = 0L
+            while (isActive) {
+                delay(250)
+                val r = room ?: continue
+                val g = r.game ?: continue
+                if (r.status != RoomStatus.PLAYING || !r.hasBots) continue
+                val driver = r.host == uid || r.members[r.host]?.online != true && r.humans.filter { it.online }.minByOrNull { it.uid }?.uid == uid
+                if (!driver) continue
+                val botTurn = r.members[g.uidOf(g.current) ?: ""]?.isBot == true
+                if (!botTurn || g.seq != shownSeq || rolling || movingToken != null) { seenSeq = -1; continue }
+                val now = System.currentTimeMillis()
+                if (seenSeq != g.seq) { seenSeq = g.seq; seenAt = now; continue }
+                val think = if (g.phase == Phase.ROLL) BOT_ROLL_MS else BOT_MOVE_MS
+                if (now - seenAt >= think) {
+                    seenSeq = -1
+                    runCatching { svc.botStep(r.code, g.seq) }
+                }
+            }
+        }
         watchdogJob = viewModelScope.launch {
             while (isActive) {
                 delay(3000)
@@ -261,7 +291,7 @@ class OnlineViewModel : ViewModel(), GameController {
     }
 
     private fun stopObserving() {
-        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel(); reactionsJob?.cancel(); matchJob?.cancel()
+        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel(); botJob?.cancel(); reactionsJob?.cancel(); matchJob?.cancel()
         updates.close()
     }
 
@@ -407,6 +437,7 @@ class OnlineViewModel : ViewModel(), GameController {
                 pawnsHome = (0 until TOKENS_PER_PLAYER).count { g.tokens[me.ordinal * TOKENS_PER_PLAYER + it] == FINISH },
                 ruleset = g.ruleset,
                 online = true,
+                withBots = r.hasBots,
                 sixes = mySixes,
                 pawnsLost = myLost,
             )
