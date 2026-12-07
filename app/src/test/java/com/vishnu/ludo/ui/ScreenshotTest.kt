@@ -35,11 +35,11 @@ import java.io.File
 class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    private fun shoot(name: String, waitMs: Long = 6000, content: @Composable () -> Unit) {
         assumeTrue(System.getProperty("screenshots") == "true")
         rule.mainClock.autoAdvance = false
         rule.setContent(content)
-        rule.mainClock.advanceTimeBy(4000)
+        rule.mainClock.advanceTimeBy(waitMs - 2000)
         save(name)
     }
 
@@ -159,6 +159,46 @@ class ScreenshotTest {
             }
         }
     }
+
+    private class StubGame(override val state: com.vishnu.ludo.game.GameState, override val lastResult: MatchResult?) : GameController {
+        override val headline = "VS COMPUTER"
+        override val rolling = false
+        override val diceFace = 6
+        override val movingToken: com.vishnu.ludo.game.Token? = null
+        override val effects = emptyList<BoardEffect>()
+        override val banner: Banner? = null
+        override val turnSerial = 0
+        override val viewTurns = 0
+        override val turnSeconds = 20
+        override val playAgainLabel = "PLAY AGAIN · 100"
+        override val reactions = mapOf(com.vishnu.ludo.game.PlayerColor.GREEN to Reaction(1, "p:0"), com.vishnu.ludo.game.PlayerColor.YELLOW to Reaction(2, "e:😂"))
+        override val canReact = true
+        override fun movableNow() = emptyList<com.vishnu.ludo.game.Token>()
+        override fun canRoll(color: com.vishnu.ludo.game.PlayerColor) = false
+        override fun onDiceTapped(color: com.vishnu.ludo.game.PlayerColor) {}
+        override fun onTokenTapped(token: com.vishnu.ludo.game.Token) {}
+        override fun autoPlay(serial: Int) {}
+        override fun isYou(p: com.vishnu.ludo.game.Player) = !p.isBot
+        override fun restart() {}
+        override fun quit() {}
+    }
+
+    private fun gameState(over: Boolean): com.vishnu.ludo.game.GameState {
+        val players = buildPlayers(GameMode.VS_COMPUTER, 4, com.vishnu.ludo.game.PlayerColor.RED, "Vishnu")
+        val s = com.vishnu.ludo.game.LudoEngine.newGame(players, com.vishnu.ludo.game.Ruleset.CLASSIC)
+        return if (!over) s.copy(message = "Aarav rolled 6") else s.copy(
+            phase = com.vishnu.ludo.game.Phase.GAME_OVER,
+            winners = listOf(com.vishnu.ludo.game.PlayerColor.RED, com.vishnu.ludo.game.PlayerColor.GREEN, com.vishnu.ludo.game.PlayerColor.YELLOW, com.vishnu.ludo.game.PlayerColor.BLUE),
+        )
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun winScreen() = shoot("win") {
+        GameScreen(StubGame(gameState(true), MatchResult(1, 4, 3, 4, com.vishnu.ludo.game.Ruleset.CLASSIC, entry = 100)), true, {})
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun reactionsInGame() = shoot("reactions", waitMs = 2500) { GameScreen(StubGame(gameState(false), null), true, {}) }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
     @Test fun leaderboardAndLevel() = shoot("level_up") { LevelUpDialog(6, 400) {} }

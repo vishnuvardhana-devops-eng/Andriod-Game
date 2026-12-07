@@ -132,6 +132,20 @@ private fun Burst(e: BoardEffect, frameCells: Float, gridCells: Int) {
                 center = c,
                 style = Stroke(width = u * 0.18f * (1 - v)),
             )
+            if (e.kind == EffectKind.CAPTURE && v < 0.55f) {
+                // Two blades slash across each other, then flash out.
+                val k = (v / 0.55f)
+                val swing = (1 - k) * 50f
+                val len = u * 1.3f
+                val alpha = (1f - k).coerceIn(0f, 1f)
+                for (dir in listOf(-1f, 1f)) {
+                    rotate(dir * (45f + swing), pivot = c) {
+                        drawLine(Color.White.copy(alpha = alpha), c - Offset(0f, len), c + Offset(0f, len * 0.5f), strokeWidth = u * 0.16f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(Palette.gold.copy(alpha = alpha), c + Offset(-u * 0.3f, len * 0.45f), c + Offset(u * 0.3f, len * 0.45f), strokeWidth = u * 0.14f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                }
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = alpha), Color.Transparent), center = c, radius = u * 1.2f), radius = u * 1.2f, center = c)
+            }
             if (e.kind != EffectKind.OPEN) {
                 for (part in parts) {
                     val a = part[0]

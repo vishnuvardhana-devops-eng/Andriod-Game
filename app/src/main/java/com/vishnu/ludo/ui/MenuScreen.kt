@@ -729,9 +729,9 @@ private fun Setup(
         }
         Spacer(Modifier.height(20.dp))
         if (tables && table.entry > 0) {
-            GoldButton(tr("START") + " · " + formatCoins(table.entry) + " 🪙", onStart)
+            GoldButton(tr("START") + " · " + formatCoins(table.entry), onStart)
             Text(
-                tr("Win") + " " + formatCoins(table.pot(count)) + " 🪙",
+                tr("Win") + " " + formatCoins(table.pot(count)) + " coins",
                 color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp),
             )
         } else {

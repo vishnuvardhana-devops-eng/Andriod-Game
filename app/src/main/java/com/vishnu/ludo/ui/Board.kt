@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import com.vishnu.ludo.game.LudoEngine
 import com.vishnu.ludo.game.PlayerColor
 import com.vishnu.ludo.game.Token
 import kotlin.math.PI
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -83,15 +85,55 @@ fun LudoBoard(
         Offset(rx + ox, ry + oy) to (when { k >= 3 -> 0.78f; k == 2 -> 0.9f; else -> 1.28f })
     }
 
-    // Each token glides to its target; hops use a quick tween, captured tokens slide home with a spring.
+    // Pawns that just went back to base (captured): they fly home in a spinning arc.
+    fun keyOf(t: Token) = "${t.color}-${t.id}"
+    val yardNow = state.tokens.filter { it.inYard }.map(::keyOf).toSet()
+    val prevYard = remember { mutableStateOf(yardNow) }
+    val newlyHome = yardNow - prevYard.value
+    androidx.compose.runtime.SideEffect { prevYard.value = yardNow }
+    val flights = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    val flightScope = androidx.compose.runtime.rememberCoroutineScope()
+    if (newlyHome.isNotEmpty()) {
+        androidx.compose.runtime.LaunchedEffect(newlyHome) {
+            newlyHome.forEach { k ->
+                flightScope.launch {
+                    val a = Animatable(0f)
+                    a.animateTo(1f, tween(FLIGHT_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { flights[k] = value }
+                    flights.remove(k)
+                }
+            }
+        }
+    }
+
+    // Each token glides to its target: hops use a quick tween, captured ones fly, the rest settle with a spring.
     val animated = state.tokens.mapIndexed { i, t ->
         val isMoving = movingToken?.sameAs(t) == true
+        val flying = keyOf(t) in newlyHome || keyOf(t) in flights
         val pos by animateOffsetAsState(
             targetValue = targets[i].first,
-            animationSpec = if (isMoving) tween(130) else spring(dampingRatio = 0.75f, stiffness = 220f),
+            animationSpec = when {
+                isMoving -> tween(130)
+                flying -> tween(FLIGHT_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                else -> spring(dampingRatio = 0.75f, stiffness = 220f)
+            },
             label = "token-${t.color}-${t.id}",
         )
         pos
+    }
+
+    // Glowing footprints on the last squares the moving pawn hopped over.
+    val trail = remember { androidx.compose.runtime.mutableStateListOf<Pair<Offset, PlayerColor>>() }
+    androidx.compose.runtime.LaunchedEffect(movingToken) {
+        val m = movingToken
+        if (m != null && !m.inYard) {
+            val (cx, cy) = BoardGeometry.tokenCenter(m)
+            val (rx, ry) = BoardGeometry.rotate(cx, cy, turns)
+            trail.add(Offset(rx, ry) to m.color)
+            while (trail.size > 4) trail.removeAt(0)
+        } else {
+            kotlinx.coroutines.delay(300)
+            trail.clear()
+        }
     }
 
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -137,6 +179,17 @@ fun LudoBoard(
             val origin = Offset(FRAME * u, FRAME * u)
             fun px(p: Offset) = Offset(origin.x + p.x * u, origin.y + p.y * u)
 
+            // Footprints, older ones fainter.
+            trail.forEachIndexed { i, (p, color) ->
+                val tone = Palette.of(color)
+                val a = (i + 1f) / (trail.size + 1f)
+                val c = px(p) + Offset(0f, 0.3f * u)
+                drawOval(
+                    Brush.radialGradient(listOf(tone.light.copy(alpha = 0.75f * a), Color.Transparent), center = c, radius = 0.5f * u),
+                    topLeft = Offset(c.x - 0.5f * u, c.y - 0.25f * u), size = Size(u, 0.5f * u),
+                )
+            }
+
             // Pulsing rings under pawns the player can move.
             movable.forEach { m ->
                 val i = state.tokens.indexOfFirst { it.sameAs(m) }
@@ -159,12 +212,21 @@ fun LudoBoard(
                 val base = px(animated[i]) + Offset(0f, 0.38f * u * targets[i].second)
                 val isMovable = movable.any { it.sameAs(t) }
                 val isMoving = movingToken?.sameAs(t) == true
+                val flight = flights[keyOf(t)] ?: if (keyOf(t) in newlyHome) 0f else null
                 val lift = when {
+                    flight != null -> sin(flight * PI.toFloat()) * 2.4f * u
                     isMoving -> (0.08f + sin(hop.value * PI.toFloat()) * 0.45f) * u
                     isMovable -> abs(sin(phase * PI.toFloat())) * 0.18f * u
                     else -> 0f
                 }
-                drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift, shape = pawnShape)
+                if (flight != null && flight < 1f) {
+                    // Tumbling through the air.
+                    rotate(flight * 540f, pivot = base - Offset(0f, lift + 0.5f * u)) {
+                        drawPawn(base, u, Palette.of(t.color), scale = targets[i].second * (1f + 0.25f * sin(flight * PI.toFloat())), lift = lift, shape = pawnShape)
+                    }
+                } else {
+                    drawPawn(base, u, Palette.of(t.color), scale = targets[i].second, lift = lift, shape = pawnShape)
+                }
             }
         }
         val shown = effects.map { e ->
@@ -174,6 +236,8 @@ fun LudoBoard(
         BurstLayer(shown, FRAME, GRID, Modifier.fillMaxSize())
     }
 }
+
+private const val FLIGHT_MS = 750
 
 /** Static board artwork. Cached by drawWithCache, so it is only rebuilt when the size changes. */
 private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int, theme: BoardTheme) {

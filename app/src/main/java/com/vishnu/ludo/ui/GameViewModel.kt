@@ -47,7 +47,7 @@ class GameViewModel : ViewModel(), GameController {
 
     override val headline: String get() = if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY"
     override val turnSeconds: Int get() = TURN_SECONDS
-    override val playAgainLabel: String get() = if (table.entry > 0) "PLAY AGAIN · ${formatCoins(table.entry)} 🪙" else "PLAY AGAIN"
+    override val playAgainLabel: String get() = if (table.entry > 0) "PLAY AGAIN · ${formatCoins(table.entry)}" else "PLAY AGAIN"
 
     override fun canRoll(color: PlayerColor): Boolean {
         val s = state ?: return false

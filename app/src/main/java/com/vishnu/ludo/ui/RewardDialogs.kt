@@ -207,7 +207,7 @@ fun LevelBadge(level: Int, size: androidx.compose.ui.unit.Dp, modifier: Modifier
 @Composable
 fun CoinRescueDialog(need: Int, have: Int, rescueCoins: Int, onWatch: (() -> Unit)?, onShop: () -> Unit, onClose: () -> Unit) {
     GameDialog(tr("Not enough coins").uppercase(), onClose) {
-        Text("🪙", fontSize = 56.sp)
+        Coin(64.dp)
         Text(
             "This table needs ${formatCoins(need)} coins.\nYou have ${formatCoins(have)}.",
             color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,

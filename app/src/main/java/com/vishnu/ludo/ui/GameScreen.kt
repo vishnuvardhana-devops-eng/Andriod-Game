@@ -261,7 +261,10 @@ private fun WinnerOverlay(
             .clickable(enabled = false) {},
         contentAlignment = Alignment.Center,
     ) {
-        if (youWon || !youPlayed) Confetti(Modifier.fillMaxSize())
+        if (youWon || !youPlayed) {
+            Fireworks(Modifier.fillMaxSize())
+            Confetti(Modifier.fillMaxSize())
+        }
         Column(
             Modifier
                 .safeDrawingPadding()
@@ -289,10 +292,9 @@ private fun WinnerOverlay(
                     }
                     drawCircle(Brush.radialGradient(listOf(Palette.gold.copy(alpha = 0.5f), Color.Transparent)), radius = size.minDimension / 2.4f)
                 }
-                Text(
-                    if (youPlayed && !youWon) "🥈" else "🏆",
-                    fontSize = 70.sp,
-                    modifier = Modifier.graphicsLayer { translationY = bob * 6.dp.toPx(); rotationZ = bob * 4f },
+                Trophy(
+                    Modifier.size(96.dp).graphicsLayer { translationY = bob * 6.dp.toPx(); rotationZ = bob * 4f },
+                    silver = youPlayed && !youWon,
                 )
             }
             Text(

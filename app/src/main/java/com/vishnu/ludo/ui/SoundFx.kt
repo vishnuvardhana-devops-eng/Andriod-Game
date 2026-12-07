@@ -63,6 +63,7 @@ class SoundFx(context: Context) {
             Fx.CAPTURE -> vibrate(60)
             Fx.HOME, Fx.WIN -> vibrate(40)
             Fx.DICE -> vibrate(15)
+            Fx.SIX -> vibrate(25)
             else -> Unit
         }
     }
