@@ -14,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,7 +129,7 @@ fun ProfileScreen(
             BigAvatar(profile.avatar, stats.winRate)
             Spacer(Modifier.height(14.dp))
             NameField(nameDraft, onChange = { nameDraft = it }, saved = nameDraft.trim() == profile.name, onSave = ::commitName)
-            Text(rankTitle(stats.wins), color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            LevelCard(stats.xp)
 
             Spacer(Modifier.height(14.dp))
             Text(
@@ -342,6 +343,31 @@ private fun BigAvatar(avatar: String, winRate: Float) {
             },
             label = "avatar",
         ) { AvatarImage(it, 96.dp) }
+    }
+}
+
+/** Rank badge, level and XP bar towards the next level. */
+@Composable
+fun LevelCard(xp: Int) {
+    val level = com.vishnu.ludo.game.Levels.levelFor(xp)
+    val rank = com.vishnu.ludo.game.Levels.rankFor(level)
+    val start = com.vishnu.ludo.game.Levels.xpAtStart(level)
+    val need = com.vishnu.ludo.game.Levels.xpToNext(level)
+    val fraction by androidx.compose.animation.core.animateFloatAsState(com.vishnu.ludo.game.Levels.progress(xp), androidx.compose.animation.core.tween(900), label = "xp")
+    Column(Modifier.padding(top = 8.dp).width(240.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("${rank.emoji} ${rank.title} · ${tr("LEVEL")} $level", color = Palette.gold, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fraction)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFE58A), Palette.gold, Palette.goldDark))),
+            )
+            Text("${xp - start} / $need XP", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        }
     }
 }
 

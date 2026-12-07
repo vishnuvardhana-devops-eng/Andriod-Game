@@ -75,7 +75,7 @@ class ScreenshotTest {
                 economy = economy,
                 freeCoins = 100,
                 bottomBar = { FakeBanner() },
-            ) { _, _, _ -> }
+            ) { _, _, _, _ -> }
         }
     }
 
@@ -84,7 +84,7 @@ class ScreenshotTest {
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
     @Test fun spin() {
         val economy = EconomyStore(ctx())
-        shoot("spin") { Box { MenuScreen(null, true, {}, {}, economy) { _, _, _ -> }; LuckySpinDialog(economy, onClose = {}, onWatchAd = {}) } }
+        shoot("spin") { Box { MenuScreen(null, true, {}, {}, economy) { _, _, _, _ -> }; LuckySpinDialog(economy, onClose = {}, onWatchAd = {}) } }
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
@@ -92,13 +92,13 @@ class ScreenshotTest {
         val economy = EconomyStore(ctx())
         economy.recordMatch(MatchResult(rank = 1, players = 4, captures = 3, pawnsHome = 4, ruleset = com.vishnu.ludo.game.Ruleset.CLASSIC))
         economy.claimMission(0)
-        shoot("missions") { Box { MenuScreen(null, true, {}, {}, economy) { _, _, _ -> }; MissionsDialog(economy, onClose = {}) } }
+        shoot("missions") { Box { MenuScreen(null, true, {}, {}, economy) { _, _, _, _ -> }; MissionsDialog(economy, onClose = {}) } }
     }
 
     @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun setupSmall() {
         assumeTrue(System.getProperty("screenshots") == "true")
-        rule.setContent { MenuScreen(ProfileStore(ctx()), true, {}, {}, EconomyStore(ctx()), freeCoins = 100, bottomBar = { FakeBanner() }) { _, _, _ -> } }
+        rule.setContent { MenuScreen(ProfileStore(ctx()), true, {}, {}, EconomyStore(ctx()), freeCoins = 100, bottomBar = { FakeBanner() }) { _, _, _, _ -> } }
         rule.mainClock.advanceTimeBy(2000)
         rule.onNodeWithText("VS COMPUTER").performClick()
         save("setup_small")

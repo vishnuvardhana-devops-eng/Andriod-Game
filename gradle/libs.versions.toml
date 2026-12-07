@@ -16,6 +16,7 @@ coroutinesPlay = "1.10.2"
 playServicesAds = "24.9.0"
 ump = "3.2.0"
 billing = "8.3.0"
+profileinstaller = "1.4.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -43,6 +44,7 @@ kotlinx-coroutines-play = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 ump = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "ump" }
 billing = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billing" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

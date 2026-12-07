@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Hand-drawn icon set for the menus, so the UI doesn't depend on how each phone renders emoji. */
-enum class GameIcon { GLOBE, ROBOT, PAWNS, BAG, TROPHY, SOUND_ON, SOUND_OFF, GIFT, PLAY, BACK, WHEEL, TARGET, VIDEO }
+enum class GameIcon { GLOBE, ROBOT, PAWNS, BAG, TROPHY, SOUND_ON, SOUND_OFF, GIFT, PLAY, BACK, WHEEL, TARGET, VIDEO, GEAR }
 
 @Composable
 fun GameIconView(icon: GameIcon, size: Dp, tint: Color = Color.White, modifier: Modifier = Modifier) {
@@ -144,6 +144,16 @@ private fun DrawScope.drawIcon(icon: GameIcon, c: Color) {
             drawPath(lens, c)
             val tri = Path().apply { moveTo(0.28f * w, 0.36f * w); lineTo(0.5f * w, 0.5f * w); lineTo(0.28f * w, 0.64f * w); close() }
             drawPath(tri, Color.Black.copy(alpha = 0.4f))
+        }
+        GameIcon.GEAR -> {
+            val center = o(0.5f, 0.5f)
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val p = o(0.5f + 0.36f * kotlin.math.cos(a).toFloat(), 0.5f + 0.36f * kotlin.math.sin(a).toFloat())
+                drawCircle(c, radius = 0.11f * w, center = p)
+            }
+            drawCircle(c, radius = 0.32f * w, center = center)
+            drawCircle(Color.Black.copy(alpha = 0.45f), radius = 0.13f * w, center = center)
         }
         GameIcon.BACK -> {
             drawLine(c, o(0.78f, 0.5f), o(0.24f, 0.5f), strokeWidth = line.width, cap = StrokeCap.Round)

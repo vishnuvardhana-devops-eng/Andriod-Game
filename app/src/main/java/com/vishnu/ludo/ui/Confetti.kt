@@ -21,9 +21,10 @@ private class Piece(val x: Float, val speed: Float, val offset: Float, val sway:
 
 @Composable
 fun Confetti(modifier: Modifier = Modifier) {
+    val lowGraphics = LocalLowGraphics.current
     val pieces = remember {
         val r = Random(11)
-        List(90) { Piece(r.nextFloat(), 0.6f + r.nextFloat(), r.nextFloat(), r.nextFloat() * 6f, r.nextInt(5), 6f + r.nextFloat() * 8f, r.nextFloat() * 720f) }
+        List(if (lowGraphics) 36 else 90) { Piece(r.nextFloat(), 0.6f + r.nextFloat(), r.nextFloat(), r.nextFloat() * 6f, r.nextInt(5), 6f + r.nextFloat() * 8f, r.nextFloat() * 720f) }
     }
     val t by rememberInfiniteTransition(label = "confetti")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Restart), label = "t")

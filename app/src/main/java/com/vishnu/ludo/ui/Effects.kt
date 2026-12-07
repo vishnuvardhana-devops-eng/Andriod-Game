@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
@@ -47,51 +48,53 @@ private data class Drifter(val x: Float, val y: Float, val s: Float, val rot: Fl
 /** Deep purple backdrop with a soft spotlight, sun rays and drifting dice / pawn silhouettes. */
 @Composable
 fun AnimatedBackground(modifier: Modifier = Modifier) {
-    val t by rememberInfiniteTransition(label = "bg").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
+    val low = LocalLowGraphics.current
+    val theme = LocalBoardTheme.current
     val shapes = remember {
         val r = Random(3)
-        List(16) { Drifter(r.nextFloat(), r.nextFloat(), 18f + r.nextFloat() * 30f, r.nextFloat() * 360f, 0.4f + r.nextFloat(), r.nextBoolean()) }
+        List(if (low) 0 else 16) { Drifter(r.nextFloat(), r.nextFloat(), 18f + r.nextFloat() * 30f, r.nextFloat() * 360f, 0.4f + r.nextFloat(), r.nextBoolean()) }
     }
-    val theme = LocalBoardTheme.current
-    Canvas(modifier) {
-        drawRect(Brush.verticalGradient(listOf(theme.bgTop, theme.bgBottom)))
-        // Rotating sun rays behind the board.
-        val c = Offset(size.width / 2, size.height * 0.45f)
-        val rays = 16
-        rotate(t * 360f, pivot = c) {
-            for (i in 0 until rays) {
-                val a0 = 2 * PI * i / rays
-                val a1 = a0 + PI / rays
+    // The clock is only read while drawing, so it redraws without recomposing; in low mode there is no clock at all.
+    val clock = if (low) null else rememberInfiniteTransition(label = "bg").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart), label = "t",
+    )
+    androidx.compose.foundation.layout.Spacer(
+        modifier.drawWithCache {
+            // Everything that only depends on the size is built once.
+            val bg = Brush.verticalGradient(listOf(theme.bgTop, theme.bgBottom))
+            val c = Offset(size.width / 2, size.height * 0.45f)
+            val rays = androidx.compose.ui.graphics.Path().apply {
+                val n = 16
                 val len = size.height
-                val path = androidx.compose.ui.graphics.Path().apply {
+                for (i in 0 until n) {
+                    val a0 = 2 * PI * i / n
+                    val a1 = a0 + PI / n
                     moveTo(c.x, c.y)
                     lineTo(c.x + (cos(a0) * len).toFloat(), c.y + (sin(a0) * len).toFloat())
                     lineTo(c.x + (cos(a1) * len).toFloat(), c.y + (sin(a1) * len).toFloat())
                     close()
                 }
-                drawPath(path, Color.White.copy(alpha = 0.025f))
             }
-        }
-        drawCircle(
-            Brush.radialGradient(listOf(theme.glow.copy(alpha = 0.33f), Color.Transparent), center = c, radius = size.width * 0.9f),
-            radius = size.width * 0.9f,
-            center = c,
-        )
-        // Drifting silhouettes.
-        shapes.forEach { (x, y, s, rot, speed, isDice) ->
-            val py = ((y - t * speed) % 1f + 1f) % 1f * (size.height + 2 * s) - s
-            val px = x * size.width + sin((t * speed + y) * 2 * PI).toFloat() * 20f
-            rotate(rot + t * 360f * speed, pivot = Offset(px, py)) {
-                if (isDice) {
-                    drawRoundRect(Color.White.copy(alpha = 0.06f), topLeft = Offset(px - s / 2, py - s / 2), size = Size(s, s), cornerRadius = CornerRadius(s * 0.22f))
-                } else {
-                    drawCircle(Color.White.copy(alpha = 0.05f), radius = s * 0.45f, center = Offset(px, py))
+            val glow = Brush.radialGradient(listOf(theme.glow.copy(alpha = 0.33f), Color.Transparent), center = c, radius = size.width * 0.9f)
+            val rayColor = Color.White.copy(alpha = 0.025f)
+            val diceColor = Color.White.copy(alpha = 0.06f)
+            val dotColor = Color.White.copy(alpha = 0.05f)
+            onDrawBehind {
+                val t = clock?.value ?: 0f
+                drawRect(bg)
+                rotate(t * 360f, pivot = c) { drawPath(rays, rayColor) }
+                drawCircle(glow, radius = size.width * 0.9f, center = c)
+                shapes.forEach { (x, y, s, rot, speed, isDice) ->
+                    val py = ((y - t * speed) % 1f + 1f) % 1f * (size.height + 2 * s) - s
+                    val px = x * size.width + sin((t * speed + y) * 2 * PI).toFloat() * 20f
+                    rotate(rot + t * 360f * speed, pivot = Offset(px, py)) {
+                        if (isDice) drawRoundRect(diceColor, topLeft = Offset(px - s / 2, py - s / 2), size = Size(s, s), cornerRadius = CornerRadius(s * 0.22f))
+                        else drawCircle(dotColor, radius = s * 0.45f, center = Offset(px, py))
+                    }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 /** Particle burst + shock ring for captures, pawns coming home and pawns opening. */

@@ -307,10 +307,10 @@ private fun WinnerOverlay(
                     Text("🏠 ${state.homeCount(c)}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 }
             }
-            if (result != null && result.coins.total > 0) {
+            if (result != null && (result.coins.total > 0 || result.entry > 0)) {
                 Spacer(Modifier.height(10.dp))
                 RewardStrip(result)
-                if (onDoubleCoins != null) {
+                if (onDoubleCoins != null && result.entry == 0 && result.coins.total > 0) {
                     Spacer(Modifier.height(10.dp))
                     if (doubled) {
                         Text("Coins doubled! +${result.coins.total} extra", color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -364,9 +364,11 @@ private fun RewardStrip(result: MatchResult) {
             Text("+${formatCoins(count.value.toInt())}", color = Palette.gold, fontSize = 28.sp, fontWeight = FontWeight.Black)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c.placement > 0) Text("Placement +${c.placement}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            if (result.entry > 0) Text(if (result.won) "Table pot +${formatCoins(c.placement)}" else "Entry ${formatCoins(result.entry)} lost", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            else if (c.placement > 0) Text("Placement +${c.placement}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             if (c.captures > 0) Text("Captures +${c.captures}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             if (c.pawns > 0) Text("Pawns +${c.pawns}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            Text("+${result.xp} XP", color = Color(0xFF8BF0A9), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

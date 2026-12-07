@@ -6,8 +6,13 @@ package com.vishnu.ludo.game
  */
 object BotBrain {
 
-    fun choose(state: GameState, dice: Int, options: List<Token>): Token =
-        options.maxBy { score(state, it, dice) }
+    /**
+     * Picks a move. With [skill] below 1 the computer sometimes plays a random legal move instead of its best one,
+     * which is how the cheaper coin tables get easier opponents.
+     */
+    fun choose(state: GameState, dice: Int, options: List<Token>, skill: Float = 1f, random: kotlin.random.Random = kotlin.random.Random.Default): Token =
+        if (skill < 1f && options.size > 1 && random.nextFloat() > skill) options.random(random)
+        else options.maxBy { score(state, it, dice) }
 
     fun score(state: GameState, token: Token, dice: Int): Int {
         val outcome = LudoEngine.applyMove(state, token, dice)

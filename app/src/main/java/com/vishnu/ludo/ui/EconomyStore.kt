@@ -259,6 +259,23 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         extrasVersion++
     }
 
+    /** Takes [amount] coins (a table entry fee). Returns false, changing nothing, when the wallet is too small. */
+    fun spend(amount: Int): Boolean {
+        if (amount <= 0) return true
+        if (coins < amount) return false
+        coins -= amount
+        prefs.edit().putInt("coins", coins).apply()
+        onChanged?.invoke()
+        return true
+    }
+
+    /** A finished pass & play match: counts for "play" missions. */
+    fun recordPassAndPlay() {
+        bump(Missions.Kind.PLAY, 1)
+        saveExtras()
+        onChanged?.invoke()
+    }
+
     fun add(amount: Int) {
         if (amount <= 0) return
         coins += amount

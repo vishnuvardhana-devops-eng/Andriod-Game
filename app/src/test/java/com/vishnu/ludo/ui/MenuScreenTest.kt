@@ -29,7 +29,7 @@ class MenuScreenTest {
         var started: GameMode? = null
         var players = 0
         rule.setContent {
-            MenuScreen(profile = null, soundOn = true, onToggleSound = {}, onOpenProfile = {}) { mode, list, _ ->
+            MenuScreen(profile = null, soundOn = true, onToggleSound = {}, onOpenProfile = {}) { mode, list, _, _ ->
                 started = mode
                 players = list.size
             }

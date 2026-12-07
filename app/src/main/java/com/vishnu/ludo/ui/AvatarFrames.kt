@@ -48,10 +48,20 @@ fun Framed(frame: AvatarFrame, avatarSize: Dp, modifier: Modifier = Modifier, co
 /** The frame drawing alone (also used as the shop preview). */
 @Composable
 fun FrameArt(kind: FrameKind, modifier: Modifier) {
+    if (LocalLowGraphics.current) { StaticFrameArt(kind, modifier); return }
     val t by rememberInfiniteTransition(label = "frame").animateFloat(
         0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
+    FrameCanvas(kind, modifier) { t }
+}
+
+@Composable
+private fun StaticFrameArt(kind: FrameKind, modifier: Modifier) = FrameCanvas(kind, modifier) { 0.1f }
+
+@Composable
+private fun FrameCanvas(kind: FrameKind, modifier: Modifier, time: () -> Float) {
     Canvas(modifier) {
+        val t = time()
         val c = Offset(size.width / 2, size.height / 2)
         val R = size.minDimension / 2 / FRAME_SCALE // avatar radius
         when (kind) {

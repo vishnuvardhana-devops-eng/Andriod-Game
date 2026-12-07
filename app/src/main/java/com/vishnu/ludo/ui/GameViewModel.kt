@@ -47,7 +47,7 @@ class GameViewModel : ViewModel(), GameController {
 
     override val headline: String get() = if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY"
     override val turnSeconds: Int get() = TURN_SECONDS
-    override val playAgainLabel: String get() = "PLAY AGAIN"
+    override val playAgainLabel: String get() = if (table.entry > 0) "PLAY AGAIN · ${formatCoins(table.entry)} 🪙" else "PLAY AGAIN"
 
     override fun canRoll(color: PlayerColor): Boolean {
         val s = state ?: return false
@@ -109,7 +109,21 @@ class GameViewModel : ViewModel(), GameController {
     private var gameJob: Job = SupervisorJob(viewModelScope.coroutineContext[Job])
     private val random = Random.Default
 
-    private var lastSetup: Triple<GameMode, List<Player>, Ruleset>? = null
+    private data class Setup(val mode: GameMode, val players: List<Player>, val ruleset: Ruleset, val table: com.vishnu.ludo.game.Tables.Table)
+    private var lastSetup: Setup? = null
+
+    /** The coin table of the current vs-computer match (Practice when free). */
+    var table by mutableStateOf(com.vishnu.ludo.game.Tables.ALL.first())
+        private set
+
+    /** Pays a table's entry fee; returns false when the player can't afford it. Set by the activity. */
+    var payEntry: ((Int) -> Boolean)? = null
+
+    /** Called when "play again" at a coin table can't be paid for (the game closes; the activity offers coins). */
+    var onCantAfford: ((Int) -> Unit)? = null
+
+    /** Called when a pass & play match ends (the phone's owner gets a small reward). */
+    var onPassAndPlayFinished: (() -> Unit)? = null
 
     /** Called once when a vs-computer match ends, so the profile can record it. */
     var onMatchFinished: ((MatchResult) -> Unit)? = null
@@ -124,11 +138,20 @@ class GameViewModel : ViewModel(), GameController {
     private var mySixes = 0
     private var myLost = 0
 
-    fun start(mode: GameMode, players: List<Player>, ruleset: Ruleset = Ruleset.CLASSIC) {
+    /** Starts a match. At a coin table the entry is paid first; returns false (and starts nothing) if it can't be. */
+    fun start(
+        mode: GameMode,
+        players: List<Player>,
+        ruleset: Ruleset = Ruleset.CLASSIC,
+        table: com.vishnu.ludo.game.Tables.Table = com.vishnu.ludo.game.Tables.ALL.first(),
+    ): Boolean {
+        val t = if (mode == GameMode.VS_COMPUTER) table else com.vishnu.ludo.game.Tables.ALL.first()
+        if (t.entry > 0 && payEntry?.invoke(t.entry) == false) return false
         gameJob.cancel()
         gameJob = SupervisorJob(viewModelScope.coroutineContext[Job])
         this.mode = mode
-        lastSetup = Triple(mode, players, ruleset)
+        this.table = t
+        lastSetup = Setup(mode, players, ruleset, t)
         myCaptures = 0
         mySixes = 0
         myLost = 0
@@ -144,10 +167,15 @@ class GameViewModel : ViewModel(), GameController {
         banner = null
         turnSerial++
         scheduleBot()
+        return true
     }
 
     override fun restart() {
-        lastSetup?.let { (m, p, r) -> start(m, p, r) }
+        val setup = lastSetup ?: return
+        if (!start(setup.mode, setup.players, setup.ruleset, setup.table)) {
+            quit()
+            onCantAfford?.invoke(setup.table.entry)
+        }
     }
 
     override fun quit() {
@@ -239,7 +267,7 @@ class GameViewModel : ViewModel(), GameController {
             s.currentPlayer.isBot -> {
                 state = s.copy(phase = Phase.ANIMATING, message = "$name rolled $dice")
                 delay(450)
-                move(s, BotBrain.choose(s, dice, options))
+                move(s, BotBrain.choose(s, dice, options, skill = table.botSkill, random = random))
             }
             else -> {
                 state = s.copy(phase = Phase.MOVE, message = "Rolled $dice · tap a token")
@@ -329,6 +357,7 @@ class GameViewModel : ViewModel(), GameController {
     override fun isYou(p: Player): Boolean = mode == GameMode.VS_COMPUTER && !p.isBot
 
     private fun reportResult(final: GameState) {
+        if (mode == GameMode.PASS_AND_PLAY) { onPassAndPlayFinished?.invoke(); return }
         if (mode != GameMode.VS_COMPUTER) return
         val me = final.players.firstOrNull { !it.isBot } ?: return
         val result = MatchResult(
@@ -339,6 +368,7 @@ class GameViewModel : ViewModel(), GameController {
             pawnsLost = myLost,
             pawnsHome = final.homeCount(me.color),
             ruleset = final.ruleset,
+            entry = table.entry,
         )
         lastResult = result
         onMatchFinished?.invoke(result)

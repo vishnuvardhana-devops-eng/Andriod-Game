@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,9 +86,11 @@ fun MenuScreen(
     onWatchAd: () -> Unit = {},
     onOpenSpin: () -> Unit = {},
     onOpenMissions: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
-    onStart: (GameMode, List<Player>, Ruleset) -> Unit,
+    onStart: (GameMode, List<Player>, Ruleset, com.vishnu.ludo.game.Tables.Table) -> Unit,
 ) {
+    var tableId by rememberSaveable { mutableStateOf(com.vishnu.ludo.game.Tables.ALL[1].id) }
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
     var count by rememberSaveable { mutableIntStateOf(4) }
     var myColor by rememberSaveable { mutableStateOf(PlayerColor.RED) }
@@ -106,7 +110,7 @@ fun MenuScreen(
                     .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop)
+                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop, onOpenSettings)
 
                 // System back closes the setup panel instead of leaving the app.
                 androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
@@ -152,11 +156,20 @@ fun MenuScreen(
                                 onColor = { myColor = it },
                                 ruleset = ruleset,
                                 onRuleset = { ruleset = it },
+                                table = com.vishnu.ludo.game.Tables.byId(tableId),
+                                onTable = { tableId = it.id },
+                                level = profile?.level ?: 1,
+                                coins = economy?.coins,
                                 onBack = { mode = null },
                                 onStart = {
                                     val chosen = m
                                     mode = null
-                                    onStart(chosen, buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()), ruleset)
+                                    onStart(
+                                        chosen,
+                                        buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()),
+                                        ruleset,
+                                        com.vishnu.ludo.game.Tables.byId(tableId),
+                                    )
                                 },
                             )
                         }
@@ -193,6 +206,7 @@ private fun TopBar(
     onToggleSound: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenShop: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -203,7 +217,8 @@ private fun TopBar(
             CoinPill(economy.coins, onClick = onOpenShop)
             Spacer(Modifier.width(8.dp))
         }
-        GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
+        if (onOpenSettings != null) GlassIconButton(GameIcon.GEAR, onOpenSettings)
+        else GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
     }
 }
 
@@ -230,13 +245,13 @@ private fun HeroArea(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Hero(scale) }
         if (showExtras) {
             Column(Modifier.align(Alignment.TopStart).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EntranceSlide(0) { RailButton("DAILY", GameIcon.GIFT, Jewel.RUBY, rail, badge = if (dailyReady) -1 else 0, motion = RailMotion.WIGGLE.takeIf { dailyReady }, onClick = onOpenDaily) }
-                EntranceSlide(1) { RailButton("SPIN", GameIcon.WHEEL, Jewel.AMETHYST, rail, badge = if (spinReady) -1 else 0, motion = RailMotion.SPIN.takeIf { spinReady }, onClick = onOpenSpin) }
+                EntranceSlide(0) { RailButton("DAILY", GameIcon.GIFT, Jewel.RUBY, rail, badge = if (dailyReady) -1 else 0, motionWanted = RailMotion.WIGGLE.takeIf { dailyReady }, onClick = onOpenDaily) }
+                EntranceSlide(1) { RailButton("SPIN", GameIcon.WHEEL, Jewel.AMETHYST, rail, badge = if (spinReady) -1 else 0, motionWanted = RailMotion.SPIN.takeIf { spinReady }, onClick = onOpenSpin) }
             }
             Column(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EntranceSlide(0) { RailButton("MISSIONS", GameIcon.TARGET, Jewel.SAPPHIRE, rail, badge = missionBadge, motion = RailMotion.BOUNCE.takeIf { missionBadge > 0 }, onClick = onOpenMissions) }
+                EntranceSlide(0) { RailButton("MISSIONS", GameIcon.TARGET, Jewel.SAPPHIRE, rail, badge = missionBadge, motionWanted = RailMotion.BOUNCE.takeIf { missionBadge > 0 }, onClick = onOpenMissions) }
                 if (freeCoins != null) {
-                    EntranceSlide(1) { RailButton("+$freeCoins", GameIcon.VIDEO, Jewel.EMERALD, rail, badge = 0, motion = RailMotion.PULSE, onClick = onWatchAd) }
+                    EntranceSlide(1) { RailButton("+$freeCoins", GameIcon.VIDEO, Jewel.EMERALD, rail, badge = 0, motionWanted = RailMotion.PULSE, onClick = onWatchAd) }
                 }
             }
         }
@@ -247,10 +262,12 @@ private enum class RailMotion { WIGGLE, SPIN, BOUNCE, PULSE }
 
 /** Round jewel button with a gold rim, a label tag across its foot and an optional red badge (-1 = dot). */
 @Composable
-private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androidx.compose.ui.unit.Dp, badge: Int, motion: RailMotion?, onClick: () -> Unit) {
-    val t by rememberInfiniteTransition(label = "rail").animateFloat(
+private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androidx.compose.ui.unit.Dp, badge: Int, motionWanted: RailMotion?, onClick: () -> Unit) {
+    val motion = motionWanted.takeIf { !LocalLowGraphics.current }
+    // No clock at all for buttons that stand still.
+    val t = if (motion == null) 0f else rememberInfiniteTransition(label = "rail").animateFloat(
         0f, 1f, infiniteRepeatable(tween(if (motion == RailMotion.SPIN) 2600 else 900, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "t",
-    )
+    ).value
     val wave = kotlin.math.sin(t * 2 * Math.PI).toFloat()
     Box(Modifier.width(size + 14.dp).clickable(
         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -424,7 +441,15 @@ private fun ProfileChip(profile: ProfileStore, onClick: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(profile.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${rankTitle(profile.stats.wins).substringAfter(' ')} · ${profile.stats.wins} wins", color = Palette.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val rank = com.vishnu.ludo.game.Levels.rankFor(profile.level)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${rank.emoji} ${tr("LEVEL")} ${profile.level}", color = Palette.gold, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                // Thin XP bar.
+                Box(Modifier.size(width = 34.dp, height = 5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(com.vishnu.ludo.game.Levels.progress(profile.stats.xp)).clip(RoundedCornerShape(50)).background(Palette.gold))
+                }
+            }
         }
     }
 }
@@ -561,9 +586,15 @@ private fun Setup(
     onColor: (PlayerColor) -> Unit,
     ruleset: Ruleset,
     onRuleset: (Ruleset) -> Unit,
+    table: com.vishnu.ludo.game.Tables.Table = com.vishnu.ludo.game.Tables.ALL.first(),
+    onTable: (com.vishnu.ludo.game.Tables.Table) -> Unit = {},
+    level: Int = 1,
+    coins: Int? = null,
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
+    // Coin tables only exist against the computer, and only when there's a wallet.
+    val tables = mode == GameMode.VS_COMPUTER && coins != null
     Column(
         Modifier
             .fillMaxWidth()
@@ -583,6 +614,11 @@ private fun Setup(
         }
         Spacer(Modifier.height(14.dp))
 
+        if (tables) {
+            SectionLabel(tr("Table"))
+            TablePicker(table, onTable, level, coins ?: 0, count)
+            Spacer(Modifier.height(16.dp))
+        }
         SectionLabel("Game mode")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Ruleset.entries.forEach { r ->
@@ -658,13 +694,83 @@ private fun Setup(
             }
         }
         Spacer(Modifier.height(20.dp))
-        GoldButton("START", onStart)
+        if (tables && table.entry > 0) {
+            GoldButton(tr("START") + " · " + formatCoins(table.entry) + " 🪙", onStart)
+            Text(
+                tr("Win") + " " + formatCoins(table.pot(count)) + " 🪙",
+                color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            GoldButton(tr("START"), onStart)
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             "Back to home",
             color = Color.White.copy(alpha = 0.8f),
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onBack).padding(horizontal = 18.dp, vertical = 8.dp),
         )
+    }
+}
+
+private fun tableJewel(id: String): Jewel = when (id) {
+    "practice" -> Jewel.SAPPHIRE
+    "bronze" -> Jewel.AMBER
+    "silver" -> Jewel.AMETHYST
+    "gold" -> Jewel.AMBER
+    "diamond" -> Jewel.SAPPHIRE
+    else -> Jewel.RUBY
+}
+
+private fun tableEmoji(id: String): String = when (id) {
+    "practice" -> "🎯"
+    "bronze" -> "🥉"
+    "silver" -> "🥈"
+    "gold" -> "🥇"
+    "diamond" -> "💎"
+    else -> "👑"
+}
+
+/** Horizontal strip of coin tables: entry fee, prize for the chosen player count, and the level lock. */
+@Composable
+private fun TablePicker(selected: com.vishnu.ludo.game.Tables.Table, onTable: (com.vishnu.ludo.game.Tables.Table) -> Unit, level: Int, coins: Int, players: Int) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.vishnu.ludo.game.Tables.ALL.forEach { t ->
+            val locked = level < t.unlockLevel
+            val on = t.id == selected.id
+            val jewel = tableJewel(t.id)
+            val scale by animateFloatAsState(if (on) 1f else 0.93f, spring(dampingRatio = 0.5f), label = "tbl")
+            Column(
+                Modifier
+                    .width(104.dp)
+                    .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (locked) 0.55f else 1f }
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(jewel.light, jewel.deep)))
+                    .border(if (on) 3.dp else 1.dp, if (on) Palette.gold else Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                    .clickable(enabled = !locked) { onTable(t) }
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(if (locked) "🔒" else tableEmoji(t.id), fontSize = 24.sp)
+                Text(tr(t.name), color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
+                if (t.practice) {
+                    Text(tr("Free"), color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(tr("Practice"), color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Coin(13.dp)
+                        Spacer(Modifier.width(3.dp))
+                        Text(formatCoins(t.entry), color = if (coins >= t.entry) Color.White else Color(0xFFFFB3B3), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    }
+                    Text(
+                        if (locked) tr("Unlocks at level {0}", t.unlockLevel) else tr("Win") + " " + formatCoins(t.pot(players)),
+                        color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 12.sp,
+                    )
+                }
+            }
+        }
     }
 }
 

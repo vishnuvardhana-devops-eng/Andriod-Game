@@ -66,42 +66,66 @@ class MainActivity : ComponentActivity() {
     private lateinit var auth: AuthManager
     private lateinit var sound: SoundFx
     private lateinit var profile: ProfileStore
+    private lateinit var settings: com.vishnu.ludo.ui.Settings
     private lateinit var economy: EconomyStore
     private lateinit var ads: Ads
     private lateinit var billing: Billing
     private var cloud: CloudSave? = null
+
+    /** A level reached that hasn't been celebrated yet (shown back on the home screen). */
+    private var levelUp by mutableStateOf<Int?>(null)
+    /** Entry fee of a table the player couldn't afford (opens the coin rescue). */
+    private var rescueNeed by mutableStateOf<Int?>(null)
+
+    /** Pays the coins for any levels gained and queues the celebration. */
+    private fun levelled(gained: Int) {
+        if (gained <= 0) return
+        val now = profile.level
+        for (l in now - gained + 1..now) economy.add(com.vishnu.ludo.game.Levels.levelUpCoins(l))
+        levelUp = now
+        Track.event("level_up", "level" to now)
+    }
+
+    private fun matchFinished(it: com.vishnu.ludo.ui.MatchResult, mode: String) {
+        val gained = profile.record(it)
+        economy.add(it.coins.total)
+        missionToast(economy.recordMatch(it))
+        levelled(gained)
+        ads.onMatchFinished()
+        Track.event("match_finished", "mode" to mode, "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name, "entry" to it.entry)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         sound = SoundFx(this)
+        settings = com.vishnu.ludo.ui.Settings(this)
         profile = ProfileStore(this)
         economy = EconomyStore(this)
         ads = Ads(this)
         ads.start(this)
         billing = Billing(this) { owned -> ads.setRemoved(owned) }
         billing.start()
-        vm.onMatchFinished = {
-            profile.record(it)
-            economy.add(it.coins.total)
-            missionToast(economy.recordMatch(it))
+        vm.onMatchFinished = { matchFinished(it, "computer") }
+        vm.payEntry = { economy.spend(it) }
+        vm.onCantAfford = { rescueNeed = it }
+        vm.onPassAndPlayFinished = {
+            // The phone's owner gets a little for hosting a local game.
+            economy.add(PASS_AND_PLAY_COINS)
+            economy.recordPassAndPlay()
+            levelled(profile.addXp(PASS_AND_PLAY_XP))
             ads.onMatchFinished()
-            Track.event("match_finished", "mode" to "computer", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
+            Track.event("match_finished", "mode" to "pass_and_play")
         }
         auth = AuthManager(this)
         if (auth.available) cloud = CloudSave(this, profile, economy)
-        onlineVm.onMatchFinished = {
-            profile.record(it)
-            economy.add(it.coins.total)
-            missionToast(economy.recordMatch(it))
-            ads.onMatchFinished()
-            Track.event("match_finished", "mode" to "online", "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name)
-        }
+        onlineVm.onMatchFinished = { matchFinished(it, "online") }
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
 
         setContent {
-            var soundOn by rememberSaveable { mutableStateOf(prefs.getBoolean("sound", true)) }
+            val soundOn = settings.sound
+            var showSettings by rememberSaveable { mutableStateOf(false) }
             var showProfile by rememberSaveable { mutableStateOf(false) }
             var showShop by rememberSaveable { mutableStateOf(false) }
             var showOnline by rememberSaveable { mutableStateOf(false) }
@@ -123,11 +147,9 @@ class MainActivity : ComponentActivity() {
             var showSpin by rememberSaveable { mutableStateOf(false) }
             var signingOut by remember { mutableStateOf(false) }
             var showMissions by rememberSaveable { mutableStateOf(false) }
-            val toggle = {
-                soundOn = !soundOn
-                prefs.edit().putBoolean("sound", soundOn).apply()
-            }
+            val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
+            LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
             LaunchedEffect(Unit) { vm.fx.collect { sound.play(it) } }
             LaunchedEffect(Unit) { onlineVm.fx.collect { sound.play(it) } }
 
@@ -173,6 +195,8 @@ class MainActivity : ComponentActivity() {
                 LocalBoardTheme provides economy.board,
                 com.vishnu.ludo.ui.LocalPawnStyle provides economy.pawn,
                 com.vishnu.ludo.ui.LocalAvatarFrame provides economy.frame,
+                com.vishnu.ludo.ui.LocalLowGraphics provides settings.lowGraphics,
+                com.vishnu.ludo.ui.LocalLanguage provides settings.language,
             ) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Palette.gold)) {
               Box(Modifier.fillMaxSize()) {
@@ -208,11 +232,13 @@ class MainActivity : ComponentActivity() {
                             onWatchAd = { ads.showRewarded(this@MainActivity) { coins -> economy.add(coins); sound.play(com.vishnu.ludo.ui.Fx.WIN) } },
                             onOpenSpin = { showSpin = true; Track.event("open_lucky_spin") },
                             onOpenMissions = { showMissions = true; Track.event("open_missions") },
+                            onOpenSettings = { showSettings = true },
                             bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
-                        ) { mode, players, ruleset ->
+                        ) { mode, players, ruleset, table ->
                             showProfile = false
                             showShop = false
-                            vm.start(mode, players, ruleset)
+                            if (!vm.start(mode, players, ruleset, table)) rescueNeed = table.entry
+                            else if (table.entry > 0) Track.event("table_start", "table" to table.id)
                         }
                         Screen.WELCOME -> WelcomeScreen(auth)
                         Screen.AVATAR -> AvatarMakerScreen(profile, firstTime = needsAvatar) { editAvatar = false }
@@ -285,11 +311,43 @@ class MainActivity : ComponentActivity() {
                 if (showMissions && screen == Screen.MENU) {
                     MissionsDialog(economy, onClose = { showMissions = false }, onFx = sound::play)
                 }
-                if (signingOut) com.vishnu.ludo.ui.BusyOverlay("Saving your progress…")
+                levelUp?.let { l ->
+                    if (screen == Screen.MENU) com.vishnu.ludo.ui.LevelUpDialog(l, com.vishnu.ludo.game.Levels.levelUpCoins(l)) { levelUp = null }
+                }
+                rescueNeed?.let { need ->
+                    if (screen == Screen.MENU) {
+                        val rescue = (need - economy.coins).coerceIn(RESCUE_MIN, RESCUE_MAX)
+                        com.vishnu.ludo.ui.CoinRescueDialog(
+                            need = need,
+                            have = economy.coins,
+                            rescueCoins = rescue,
+                            onWatch = if (ads.canShowAds) ({
+                                ads.showRewarded(this@MainActivity, daily = false, placement = "coin_rescue") {
+                                    economy.add(rescue)
+                                    sound.play(com.vishnu.ludo.ui.Fx.WIN)
+                                    rescueNeed = null
+                                }
+                            }) else null,
+                            onShop = { rescueNeed = null; showShop = true },
+                            onClose = { rescueNeed = null },
+                        )
+                    }
+                }
+                if (showSettings && screen == Screen.MENU) {
+                    com.vishnu.ludo.ui.SettingsDialog(settings, onClose = { showSettings = false })
+                }
+                if (signingOut) com.vishnu.ludo.ui.BusyOverlay(com.vishnu.ludo.ui.tr("Saving your progress…"))
               }
             }
             }
         }
+    }
+
+    companion object {
+        const val PASS_AND_PLAY_COINS = 25
+        const val PASS_AND_PLAY_XP = 15
+        const val RESCUE_MIN = 150
+        const val RESCUE_MAX = 1_000
     }
 
     /** Tells the player when a match finished one of today's missions. */

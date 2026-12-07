@@ -20,7 +20,8 @@ import kotlin.random.Random
 class SoundFx(context: Context) {
 
     private val rate = 22050
-    private val tracks: Map<Fx, AudioTrack>
+    /** Filled on a background thread at start-up so the first frame isn't held up; sounds play once ready. */
+    @Volatile private var tracks: Map<Fx, AudioTrack> = emptyMap()
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
     } else {
@@ -29,9 +30,14 @@ class SoundFx(context: Context) {
     }
 
     var enabled = true
+    var haptics = true
 
     init {
-        tracks = mapOf(
+        Thread({ tracks = synthesise() }, "sound-synth").apply { priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private fun synthesise(): Map<Fx, AudioTrack> = runCatching {
+        mapOf(
             Fx.DICE to build(diceRattle()),
             Fx.STEP to build(tone(880.0, 0.045, 0.35, decay = 60.0)),
             Fx.OPEN to build(sweep(400.0, 900.0, 0.18, 0.45)),
@@ -41,7 +47,7 @@ class SoundFx(context: Context) {
             Fx.WIN to build(arpeggio(listOf(523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5), 0.13)),
             Fx.TURN to build(tone(587.33, 0.08, 0.25, decay = 25.0)),
         )
-    }
+    }.getOrDefault(emptyMap())
 
     fun play(fx: Fx) {
         if (enabled) {
@@ -64,6 +70,7 @@ class SoundFx(context: Context) {
     fun release() = tracks.values.forEach { runCatching { it.release() } }
 
     private fun vibrate(ms: Long) {
+        if (!haptics) return
         runCatching { vibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 

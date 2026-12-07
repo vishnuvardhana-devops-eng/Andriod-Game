@@ -1,0 +1,13 @@
+# Baseline profile: code ART compiles ahead of time at install, so the first launch and the first time each
+# screen opens don't stutter while it is still interpreted. Compose and AndroidX ship their own profiles;
+# this one covers the app's own code: startup, the home screen, the game board, dice and dialogs.
+HSPLcom/vishnu/ludo/LudoApp;->**(**)**
+HSPLcom/vishnu/ludo/MainActivity;->**(**)**
+HSPLcom/vishnu/ludo/MainActivity$**;->**(**)**
+HSPLcom/vishnu/ludo/Track;->**(**)**
+HSPLcom/vishnu/ludo/ui/**;->**(**)**
+HSPLcom/vishnu/ludo/game/**;->**(**)**
+HSPLcom/vishnu/ludo/ads/**;->**(**)**
+HSPLcom/vishnu/ludo/online/CloudSave**;->**(**)**
+HSPLcom/vishnu/ludo/online/AuthManager**;->**(**)**
+Lcom/vishnu/ludo/**;
