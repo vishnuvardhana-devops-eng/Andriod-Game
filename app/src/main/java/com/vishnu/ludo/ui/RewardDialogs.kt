@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -226,5 +227,76 @@ fun CoinRescueDialog(need: Int, have: Int, rescueCoins: Int, onWatch: (() -> Uni
             color = Palette.gold, fontWeight = FontWeight.Black,
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onShop).padding(horizontal = 16.dp, vertical = 8.dp),
         )
+    }
+}
+
+/**
+ * The free chest: opens every 4 hours. When it's ready it opens for free (or doubled with a video);
+ * while it refills a video opens it straight away. [onWatchAd] is null when no video can be shown.
+ */
+@Composable
+fun FreeChestDialog(
+    economy: EconomyStore,
+    onClose: () -> Unit,
+    onFx: (Fx) -> Unit = {},
+    onWatchAd: ((onGranted: () -> Unit) -> Unit)?,
+) {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    var paid by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var doubled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ready = economy.freeChestReady(now)
+    val bounce by rememberInfiniteTransition(label = "fc").animateFloat(-1f, 1f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "b")
+    val shake = ready && paid == 0 && !LocalLowGraphics.current
+    GameDialog(tr("FREE CHEST"), onClose, celebrate = paid > 0) {
+        Chest(
+            open = paid > 0,
+            size = 130.dp,
+            modifier = Modifier.graphicsLayer { if (shake) { rotationZ = bounce * 5f; translationY = -kotlin.math.abs(bounce) * 8f } },
+        )
+        Spacer(Modifier.height(8.dp))
+        when {
+            paid > 0 -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Coin(32.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("+${formatCoins(paid)}", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 30.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                if (!doubled && onWatchAd != null) {
+                    VideoButton(tr("x2 WITH VIDEO"), "+${formatCoins(paid)} more") {
+                        onWatchAd { economy.add(paid); doubled = true; onFx(Fx.WIN) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                } else if (doubled) {
+                    Text("Doubled! +${formatCoins(paid)} extra", color = Color(0xFF8BF0A9), fontWeight = FontWeight.Black)
+                    Spacer(Modifier.height(8.dp))
+                }
+                GoldButton("OK", onClose)
+            }
+            ready -> {
+                Text(tr("Ready to open!"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(12.dp))
+                GoldButton(tr("OPEN")) {
+                    paid = economy.openFreeChest()
+                    if (paid > 0) onFx(Fx.HOME)
+                }
+            }
+            else -> {
+                val left = (economy.freeChestAt - now).coerceAtLeast(0) / 1000
+                Text(
+                    tr("Opens in") + " %dh %02dm %02ds".format(left / 3600, (left % 3600) / 60, left % 60),
+                    color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                if (onWatchAd != null) {
+                    VideoButton(tr("OPEN NOW"), "Watch a short video") {
+                        onWatchAd { paid = economy.openFreeChest(skipWait = true); onFx(Fx.HOME) }
+                    }
+                } else {
+                    GoldButton("OK", onClose)
+                }
+            }
+        }
     }
 }

@@ -87,6 +87,10 @@ fun MenuScreen(
     onOpenSpin: () -> Unit = {},
     onOpenMissions: () -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
+    onOpenChest: () -> Unit = {},
+    onOpenSeason: (() -> Unit)? = null,
+    seasonBadge: Int = 0,
+    onOpenLeaderboard: (() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     onStart: (GameMode, List<Player>, Ruleset, com.vishnu.ludo.game.Tables.Table) -> Unit,
 ) {
@@ -110,7 +114,7 @@ fun MenuScreen(
                     .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop, onOpenSettings)
+                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop, onOpenSettings, onOpenLeaderboard)
 
                 // System back closes the setup panel instead of leaving the app.
                 androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
@@ -136,6 +140,16 @@ fun MenuScreen(
                                 onOpenSpin = onOpenSpin,
                                 onOpenMissions = onOpenMissions,
                                 onWatchAd = onWatchAd,
+                                chestReady = economy != null && run {
+                                    // Re-checked every few seconds, since the chest refills with time.
+                                    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+                                        while (true) { kotlinx.coroutines.delay(5_000); value = System.currentTimeMillis() }
+                                    }
+                                    economy.freeChestReady(now)
+                                },
+                                onOpenChest = onOpenChest,
+                                onOpenSeason = onOpenSeason,
+                                seasonBadge = seasonBadge,
                             )
                             MainButtons(
                                 compact = compact,
@@ -207,6 +221,7 @@ private fun TopBar(
     onOpenProfile: () -> Unit,
     onOpenShop: () -> Unit,
     onOpenSettings: (() -> Unit)?,
+    onOpenLeaderboard: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -216,6 +231,10 @@ private fun TopBar(
         if (economy != null) {
             CoinPill(economy.coins, onClick = onOpenShop)
             Spacer(Modifier.width(8.dp))
+        }
+        if (onOpenLeaderboard != null) {
+            GlassIconButton(GameIcon.TROPHY, onOpenLeaderboard)
+            Spacer(Modifier.width(6.dp))
         }
         if (onOpenSettings != null) GlassIconButton(GameIcon.GEAR, onOpenSettings)
         else GlassIconButton(if (soundOn) GameIcon.SOUND_ON else GameIcon.SOUND_OFF, onToggleSound)
@@ -238,20 +257,34 @@ private fun HeroArea(
     onOpenSpin: () -> Unit,
     onOpenMissions: () -> Unit,
     onWatchAd: () -> Unit,
+    chestReady: Boolean = false,
+    onOpenChest: () -> Unit = {},
+    onOpenSeason: (() -> Unit)? = null,
+    seasonBadge: Int = 0,
 ) {
     BoxWithConstraints(modifier) {
         val scale = ((maxHeight.value - 12f) / 300f).coerceIn(0.4f, 1f)
-        val rail = if (maxHeight < 220.dp) 46.dp else 54.dp
+        // Three buttons per side: shrink them on short screens so they never run into the title.
+        val rail = when {
+            maxHeight < 230.dp -> 40.dp
+            maxHeight < 290.dp -> 46.dp
+            else -> 54.dp
+        }
+        val gap = if (maxHeight < 290.dp) 4.dp else 10.dp
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Hero(scale) }
         if (showExtras) {
-            Column(Modifier.align(Alignment.TopStart).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EntranceSlide(0) { RailButton("DAILY", GameIcon.GIFT, Jewel.RUBY, rail, badge = if (dailyReady) -1 else 0, motionWanted = RailMotion.WIGGLE.takeIf { dailyReady }, onClick = onOpenDaily) }
-                EntranceSlide(1) { RailButton("SPIN", GameIcon.WHEEL, Jewel.AMETHYST, rail, badge = if (spinReady) -1 else 0, motionWanted = RailMotion.SPIN.takeIf { spinReady }, onClick = onOpenSpin) }
+            Column(Modifier.align(Alignment.TopStart).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                EntranceSlide(0) { RailButton(tr("DAILY"), GameIcon.GIFT, Jewel.RUBY, rail, badge = if (dailyReady) -1 else 0, motionWanted = RailMotion.WIGGLE.takeIf { dailyReady }, onClick = onOpenDaily) }
+                EntranceSlide(1) { RailButton(tr("SPIN"), GameIcon.WHEEL, Jewel.AMETHYST, rail, badge = if (spinReady) -1 else 0, motionWanted = RailMotion.SPIN.takeIf { spinReady }, onClick = onOpenSpin) }
+                EntranceSlide(2) { RailButton(tr("CHEST"), GameIcon.GIFT, Jewel.AMBER, rail, badge = if (chestReady) -1 else 0, motionWanted = RailMotion.BOUNCE.takeIf { chestReady }, onClick = onOpenChest, chest = true) }
             }
-            Column(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EntranceSlide(0) { RailButton("MISSIONS", GameIcon.TARGET, Jewel.SAPPHIRE, rail, badge = missionBadge, motionWanted = RailMotion.BOUNCE.takeIf { missionBadge > 0 }, onClick = onOpenMissions) }
+            Column(Modifier.align(Alignment.TopEnd).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                EntranceSlide(0) { RailButton(tr("MISSIONS"), GameIcon.TARGET, Jewel.SAPPHIRE, rail, badge = missionBadge, motionWanted = RailMotion.BOUNCE.takeIf { missionBadge > 0 }, onClick = onOpenMissions) }
+                if (onOpenSeason != null) {
+                    EntranceSlide(1) { RailButton(tr("PASS"), GameIcon.TROPHY, Jewel.AMETHYST, rail, badge = seasonBadge, motionWanted = RailMotion.WIGGLE.takeIf { seasonBadge > 0 }, onClick = onOpenSeason) }
+                }
                 if (freeCoins != null) {
-                    EntranceSlide(1) { RailButton("+$freeCoins", GameIcon.VIDEO, Jewel.EMERALD, rail, badge = 0, motionWanted = RailMotion.PULSE, onClick = onWatchAd) }
+                    EntranceSlide(2) { RailButton("+$freeCoins", GameIcon.VIDEO, Jewel.EMERALD, rail, badge = 0, motionWanted = RailMotion.PULSE, onClick = onWatchAd) }
                 }
             }
         }
@@ -262,7 +295,7 @@ private enum class RailMotion { WIGGLE, SPIN, BOUNCE, PULSE }
 
 /** Round jewel button with a gold rim, a label tag across its foot and an optional red badge (-1 = dot). */
 @Composable
-private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androidx.compose.ui.unit.Dp, badge: Int, motionWanted: RailMotion?, onClick: () -> Unit) {
+private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androidx.compose.ui.unit.Dp, badge: Int, motionWanted: RailMotion?, onClick: () -> Unit, chest: Boolean = false) {
     val motion = motionWanted.takeIf { !LocalLowGraphics.current }
     // No clock at all for buttons that stand still.
     val t = if (motion == null) 0f else rememberInfiniteTransition(label = "rail").animateFloat(
@@ -292,7 +325,8 @@ private fun RailButton(label: String, icon: GameIcon, jewel: Jewel, size: androi
                 .background(Brush.radialGradient(listOf(jewel.light, jewel.deep, jewel.ledge))),
             contentAlignment = Alignment.Center,
         ) {
-            GameIconView(icon, size * 0.5f, modifier = Modifier.graphicsLayer { if (motion == RailMotion.SPIN) rotationZ = t * 360f })
+            if (chest) Chest(open = false, size = size * 0.72f)
+            else GameIconView(icon, size * 0.5f, modifier = Modifier.graphicsLayer { if (motion == RailMotion.SPIN) rotationZ = t * 360f })
             // Glossy highlight.
             Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(width = size * 0.6f, height = size * 0.22f).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)))
         }

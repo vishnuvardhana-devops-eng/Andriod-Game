@@ -49,6 +49,17 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private var missionClaimed = BooleanArray(Missions.PER_DAY)
     private var chestClaimed = false
 
+    /** When the free chest can next be opened (epoch ms; 0 = now). */
+    var freeChestAt by mutableStateOf(0L)
+        private set
+
+    /** An item worn for the next match only, after a video in the shop: kind ("dice", "board", "pawn", "frame") to id. */
+    var trial by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    fun startTrial(kind: String, id: String) { trial = kind to id }
+    private fun endTrial() { trial = null }
+
     /** Bumps whenever the spin or mission state changes, so the UI re-reads it. */
     var extrasVersion by mutableIntStateOf(0)
         private set
@@ -82,6 +93,21 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionProgress = ints(prefs.getString("missionProgress", null))
         missionClaimed = ints(prefs.getString("missionClaimed", null)).map { it != 0 }.toBooleanArray()
         chestClaimed = prefs.getBoolean("chestClaimed", false)
+        freeChestAt = prefs.getLong("freeChestAt", 0L)
+    }
+
+    // ---------------------------------------------------------------- Free chest
+
+    fun freeChestReady(now: Long = System.currentTimeMillis()): Boolean = now >= freeChestAt
+
+    /** Opens the free chest (with [skipWait], even before it has refilled: a video was watched). Returns the coins. */
+    fun openFreeChest(skipWait: Boolean = false, now: Long = System.currentTimeMillis(), random: kotlin.random.Random = kotlin.random.Random.Default): Int {
+        if (!skipWait && !freeChestReady(now)) return 0
+        val coins = com.vishnu.ludo.game.Rewards.freeChestCoins(random)
+        freeChestAt = now + com.vishnu.ludo.game.Rewards.FREE_CHEST_MS
+        prefs.edit().putLong("freeChestAt", freeChestAt).apply()
+        add(coins)
+        return coins
     }
 
     private fun ints(csv: String?): IntArray {
@@ -164,6 +190,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     /** Moves today's missions forward after a finished match. Returns how many missions this match completed. */
     fun recordMatch(result: MatchResult): Int {
+        endTrial()
         val facts = Missions.MatchFacts(
             rank = result.rank, players = result.players, captures = result.captures, pawnsHome = result.pawnsHome,
             quick = result.ruleset == com.vishnu.ludo.game.Ruleset.QUICK, online = result.online,
@@ -214,10 +241,11 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         return Missions.CHEST_REWARD
     }
 
-    val dice: DiceSkin get() = Cosmetics.diceById(diceId)
-    val board: BoardTheme get() = Cosmetics.boardById(boardId)
-    val pawn: PawnStyle get() = Cosmetics.pawnById(pawnId)
-    val frame: AvatarFrame get() = Cosmetics.frameById(frameId)
+    // What is worn: a trial item for one match, otherwise the equipped one.
+    val dice: DiceSkin get() = Cosmetics.diceById(trial?.takeIf { it.first == "dice" }?.second ?: diceId)
+    val board: BoardTheme get() = Cosmetics.boardById(trial?.takeIf { it.first == "board" }?.second ?: boardId)
+    val pawn: PawnStyle get() = Cosmetics.pawnById(trial?.takeIf { it.first == "pawn" }?.second ?: pawnId)
+    val frame: AvatarFrame get() = Cosmetics.frameById(trial?.takeIf { it.first == "frame" }?.second ?: frameId)
 
     fun daily(): Rewards.DailyState = Rewards.daily(lastClaimDay, lastIndex, today())
 
@@ -255,6 +283,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionProgress = IntArray(Missions.PER_DAY)
         missionClaimed = BooleanArray(Missions.PER_DAY)
         chestClaimed = false
+        freeChestAt = 0L
+        trial = null
         dailyVersion++
         extrasVersion++
     }
@@ -271,6 +301,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     /** A finished pass & play match: counts for "play" missions. */
     fun recordPassAndPlay() {
+        endTrial()
         bump(Missions.Kind.PLAY, 1)
         saveExtras()
         onChanged?.invoke()
@@ -382,6 +413,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "missionProgress" to missionProgress.toList(),
         "missionClaimed" to missionClaimed.map { if (it) 1 else 0 },
         "chestClaimed" to chestClaimed,
+        "freeChestAt" to freeChestAt,
     )
 
     /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
@@ -411,6 +443,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionProgress = intList("missionProgress")
         missionClaimed = intList("missionClaimed").map { it != 0 }.toBooleanArray()
         chestClaimed = m["chestClaimed"] as? Boolean ?: false
+        freeChestAt = (m["freeChestAt"] as? Number)?.toLong() ?: 0L
+        prefs.edit().putLong("freeChestAt", freeChestAt).apply()
         saveExtras()
         prefs.edit()
             .putBoolean("welcomed", true)

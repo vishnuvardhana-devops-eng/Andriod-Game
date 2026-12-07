@@ -14,6 +14,7 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
@@ -32,7 +33,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  - a rewarded video on the winner screen that doubles the match's coins;
  *  - a full-screen ad after a finished match, at most every [MATCHES_PER_INTERSTITIAL] matches, never within
  *    [INTERSTITIAL_GAP_MS] of the last full-screen ad, and never before a player's [FREE_MATCHES]th match;
- *  - a small banner at the bottom of the home page.
+ *  - a small banner at the bottom of the home page;
+ *  - an app-open ad when a regular player comes back after [APP_OPEN_AWAY_MS] away (never on a cold start of a new
+ *    player, never during a game, never within [INTERSTITIAL_GAP_MS] of another full-screen ad).
  * Ads start only after Google's consent check (shown to users in regions that require it). Failed loads are
  * retried with a growing delay, so an ad that was unavailable once comes back by itself.
  * Buying "Remove ads" turns off the banner and the between-match ads; the optional videos stay.
@@ -45,6 +48,9 @@ class Ads(context: Context) {
 
     private var rewarded: RewardedAd? = null
     private var interstitial: InterstitialAd? = null
+    private var appOpen: AppOpenAd? = null
+    private var appOpenLoadedAt = 0L
+    private var loadingAppOpen = false
     private var loadingRewarded = false
     private var loadingInterstitial = false
     private var rewardedFailures = 0
@@ -104,6 +110,7 @@ class Ads(context: Context) {
                     canShowAds = true
                     loadRewarded()
                     loadInterstitial()
+                    loadAppOpen()
                 }
             }
         }.start()
@@ -178,6 +185,47 @@ class Ads(context: Context) {
         }
     }
 
+    private fun loadAppOpen() {
+        if (!started.get() || adsRemoved || loadingAppOpen || appOpen != null || BuildConfig.ADMOB_APP_OPEN_ID.isBlank()) return
+        loadingAppOpen = true
+        AppOpenAd.load(appContext, BuildConfig.ADMOB_APP_OPEN_ID, AdRequest.Builder().build(), object : AppOpenAd.AppOpenAdLoadCallback() {
+            override fun onAdLoaded(ad: AppOpenAd) {
+                appOpen = ad; appOpenLoadedAt = System.currentTimeMillis(); loadingAppOpen = false
+            }
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                appOpen = null; loadingAppOpen = false
+            }
+        })
+    }
+
+    /** Remember when the app went to the background (for the app-open ad). */
+    fun onBackground() {
+        prefs.edit().putLong("backgroundAt", System.currentTimeMillis()).apply()
+    }
+
+    /**
+     * Shows the app-open ad when coming back to the app, if it's fair: a regular player (some matches played),
+     * away for hours, not in a game, and no other full-screen ad in the last few minutes.
+     */
+    fun maybeShowAppOpen(activity: Activity, inGame: Boolean) {
+        val now = System.currentTimeMillis()
+        val away = now - prefs.getLong("backgroundAt", now)
+        val ad = appOpen
+        val fresh = now - appOpenLoadedAt < 4 * 60 * 60 * 1000L
+        val due = !adsRemoved && !inGame && prefs.getInt("matches", 0) >= APP_OPEN_MIN_MATCHES &&
+            away >= APP_OPEN_AWAY_MS && now - lastFullScreenAt > INTERSTITIAL_GAP_MS
+        if (ad == null || !fresh) { appOpen = null; loadAppOpen(); return }
+        if (!due) return
+        appOpen = null
+        lastFullScreenAt = now
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() = loadAppOpen()
+            override fun onAdFailedToShowFullScreenContent(error: AdError) = loadAppOpen()
+        }
+        Track.event("ad_app_open")
+        ad.show(activity)
+    }
+
     /** Call when a match (vs computer or online) ends. */
     fun onMatchFinished() {
         prefs.edit().putInt("matches", prefs.getInt("matches", 0) + 1).apply()
@@ -223,5 +271,7 @@ class Ads(context: Context) {
         const val FREE_MATCHES = 2
         const val MATCHES_PER_INTERSTITIAL = 2
         const val INTERSTITIAL_GAP_MS = 3 * 60 * 1000L
+        const val APP_OPEN_AWAY_MS = 4 * 60 * 60 * 1000L
+        const val APP_OPEN_MIN_MATCHES = 5
     }
 }

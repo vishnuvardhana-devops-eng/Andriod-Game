@@ -89,11 +89,12 @@ private fun Missions.Kind.jewel(): Jewel = when (this) {
 
 /** Today's three missions with progress bars, coin rewards and the bonus chest for finishing all of them. */
 @Composable
-fun MissionsDialog(economy: EconomyStore, onClose: () -> Unit, onFx: (Fx) -> Unit = {}) {
+fun MissionsDialog(economy: EconomyStore, onClose: () -> Unit, onFx: (Fx) -> Unit = {}, onWatchAd: ((onGranted: () -> Unit) -> Unit)? = null) {
     val list = remember(economy.extrasVersion) { economy.missions() }
     val chestReady = remember(economy.extrasVersion) { economy.chestReady() }
     val chestOpened = remember(economy.extrasVersion) { economy.chestClaimed() }
     var lastPaid by remember { mutableIntStateOf(0) }
+    var doubledFor by remember { mutableIntStateOf(-1) }
     var celebrate by remember { mutableIntStateOf(0) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)) }
@@ -122,14 +123,14 @@ fun MissionsDialog(economy: EconomyStore, onClose: () -> Unit, onFx: (Fx) -> Uni
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "DAILY MISSIONS",
+                        tr("DAILY MISSIONS"),
                         style = TextStyle(
                             brush = Brush.verticalGradient(listOf(Color(0xFFFFF6D0), Palette.gold, Palette.goldDark)),
                             fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
                             shadow = Shadow(Color(0xAA1A0A40), Offset(0f, 4f), 2f),
                         ),
                     )
-                    NextResetText("New missions in")
+                    NextResetText(tr("New missions in"))
                 }
                 Box(Modifier.align(Alignment.TopEnd)) { CloseButton(onClose) }
             }
@@ -154,6 +155,17 @@ fun MissionsDialog(economy: EconomyStore, onClose: () -> Unit, onFx: (Fx) -> Uni
             if (lastPaid > 0) {
                 Spacer(Modifier.height(10.dp))
                 androidx.compose.runtime.key(celebrate) { PaidBanner(lastPaid) }
+                // Offer to double the reward just collected, once per claim.
+                if (onWatchAd != null && doubledFor != celebrate) {
+                    Spacer(Modifier.height(8.dp))
+                    val claim = celebrate
+                    val amount = lastPaid
+                    VideoButton(tr("x2 WITH VIDEO"), "+${formatCoins(amount)} more") {
+                        onWatchAd { economy.add(amount); doubledFor = claim; onFx(Fx.WIN) }
+                    }
+                } else if (doubledFor == celebrate) {
+                    Text("Doubled!", color = Color(0xFF8BF0A9), fontWeight = FontWeight.Black)
+                }
             }
         }
     }

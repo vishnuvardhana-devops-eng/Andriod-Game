@@ -86,6 +86,10 @@ class MainActivity : ComponentActivity() {
         Track.event("level_up", "level" to now)
     }
 
+    /** A "watch a video for X" action for [placement], or null when videos can't be shown right now. */
+    private fun rewarded(placement: String): ((onGranted: () -> Unit) -> Unit)? =
+        if (ads.canShowAds) ({ granted -> ads.showRewarded(this, daily = false, placement = placement) { granted() } }) else null
+
     private fun matchFinished(it: com.vishnu.ludo.ui.MatchResult, mode: String) {
         val gained = profile.record(it)
         economy.add(it.coins.total)
@@ -147,6 +151,7 @@ class MainActivity : ComponentActivity() {
             var showSpin by rememberSaveable { mutableStateOf(false) }
             var signingOut by remember { mutableStateOf(false) }
             var showMissions by rememberSaveable { mutableStateOf(false) }
+            var showChest by rememberSaveable { mutableStateOf(false) }
             val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
@@ -233,6 +238,7 @@ class MainActivity : ComponentActivity() {
                             onOpenSpin = { showSpin = true; Track.event("open_lucky_spin") },
                             onOpenMissions = { showMissions = true; Track.event("open_missions") },
                             onOpenSettings = { showSettings = true },
+                            onOpenChest = { showChest = true; Track.event("open_free_chest") },
                             bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
                         ) { mode, players, ruleset, table ->
                             showProfile = false
@@ -290,7 +296,7 @@ class MainActivity : ComponentActivity() {
                             adsRemoved = ads.adsRemoved,
                             onRemoveAds = { billing.buy(this@MainActivity) },
                         ) { showProfile = false }
-                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar)
+                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar, onWatchAd = rewarded("skin_trial"))
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
                         Screen.GAME -> GameScreen(vm, soundOn, toggle, onDoubleCoins = doubleCoins)
                     }
@@ -309,7 +315,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (showMissions && screen == Screen.MENU) {
-                    MissionsDialog(economy, onClose = { showMissions = false }, onFx = sound::play)
+                    MissionsDialog(economy, onClose = { showMissions = false }, onFx = sound::play, onWatchAd = rewarded("mission_double"))
                 }
                 levelUp?.let { l ->
                     if (screen == Screen.MENU) com.vishnu.ludo.ui.LevelUpDialog(l, com.vishnu.ludo.game.Levels.levelUpCoins(l)) { levelUp = null }
@@ -332,6 +338,9 @@ class MainActivity : ComponentActivity() {
                             onClose = { rescueNeed = null },
                         )
                     }
+                }
+                if (showChest && screen == Screen.MENU) {
+                    com.vishnu.ludo.ui.FreeChestDialog(economy, onClose = { showChest = false }, onFx = sound::play, onWatchAd = rewarded("free_chest"))
                 }
                 if (showSettings && screen == Screen.MENU) {
                     com.vishnu.ludo.ui.SettingsDialog(settings, onClose = { showSettings = false })
@@ -362,6 +371,20 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         billing.start()
+    }
+
+    private var started = false
+
+    override fun onStart() {
+        super.onStart()
+        // Not on the first start: the app-open ad is only for players coming back to the app.
+        if (started) ads.maybeShowAppOpen(this, inGame = vm.state != null || onlineVm.room != null)
+        started = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        ads.onBackground()
     }
 
     override fun onDestroy() {

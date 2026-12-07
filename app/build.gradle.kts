@@ -21,6 +21,7 @@ val testAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewarded = "ca-app-pub-3940256099942544/5224354917"
 val testInterstitial = "ca-app-pub-3940256099942544/1033173712"
 val testBanner = "ca-app-pub-3940256099942544/9214589741"
+val testAppOpen = "ca-app-pub-3940256099942544/9257395921"
 // -Padmob.testAds=true builds a release APK that shows Google's test ads (for checking ads on your own phone
 // without risking invalid clicks on your real account).
 val forceTestAds = prop("admob.testAds") == "true"
@@ -44,6 +45,8 @@ android {
         buildConfigField("String", "ADMOB_REWARDED_ID", "\"" + ((if (real) prop("admob.rewardedId") else null) ?: testRewarded) + "\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"" + ((if (real) prop("admob.interstitialId") else null) ?: testInterstitial) + "\"")
         buildConfigField("String", "ADMOB_BANNER_ID", "\"" + (if (real) prop("admob.bannerId") ?: "" else testBanner) + "\"")
+        // App-open ad (shown when a returning player comes back after hours away); off until admob.appOpenId is set.
+        buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"" + (if (real) prop("admob.appOpenId") ?: "" else testAppOpen) + "\"")
         buildConfigField("boolean", "TEST_ADS", forceTestAds.toString())
         buildConfigField("boolean", "HAS_FIREBASE", hasFirebase.toString())
         // Play Billing product for "Remove ads" (create it in Play Console → Monetize → In-app products).
@@ -74,6 +77,7 @@ android {
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"$testRewarded\"")
             buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$testInterstitial\"")
             buildConfigField("String", "ADMOB_BANNER_ID", "\"$testBanner\"")
+            buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"$testAppOpen\"")
             buildConfigField("boolean", "TEST_ADS", "true")
         }
         release {
@@ -150,6 +154,11 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.play)
     implementation(libs.play.services.ads)
+    // AdMob mediation: these networks bid for every ad slot once they're switched on in AdMob → Mediation.
+    // Until then they stay idle (AdMob alone fills the ads).
+    implementation(libs.mediation.applovin)
+    implementation(libs.mediation.unity)
+    implementation(libs.unity.ads)
     implementation(libs.ump)
     implementation(libs.billing)
     implementation(libs.androidx.activity.compose)

@@ -172,4 +172,34 @@ class SpinAndMissionsTest {
         assertTrue(c.spinState().freeAvailable)
         assertTrue(c.missions().all { it.progress == 0 })
     }
+
+    @Test fun freeChestRefillsEveryFourHours() {
+        val e = store(); e.clearAll()
+        val t0 = 1_000_000_000L
+        assertTrue(e.freeChestReady(t0))
+        val coins = e.openFreeChest(now = t0)
+        assertTrue(coins in 60..150)
+        assertEquals(0, e.openFreeChest(now = t0 + 60_000))
+        assertTrue("a video opens it early", e.openFreeChest(skipWait = true, now = t0 + 60_000) > 0)
+        assertFalse(e.freeChestReady(t0 + 60_000 + Rewards.FREE_CHEST_MS - 1))
+        assertTrue(e.freeChestReady(t0 + 60_000 + Rewards.FREE_CHEST_MS))
+    }
+
+    @Test fun trialItemsLastOneMatch() {
+        val e = store(); e.clearAll()
+        e.startTrial("dice", "galaxy")
+        assertEquals("galaxy", e.dice.id)
+        assertEquals("classic", e.diceId)
+        e.recordMatch(match())
+        assertEquals("classic", e.dice.id)
+    }
+
+    @Test fun tableEntryNeedsTheCoins() {
+        val e = store(); e.clearAll()
+        val have = e.coins
+        assertFalse(e.spend(have + 1))
+        assertEquals(have, e.coins)
+        assertTrue(e.spend(100))
+        assertEquals(have - 100, e.coins)
+    }
 }

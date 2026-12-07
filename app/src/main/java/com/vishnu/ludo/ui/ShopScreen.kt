@@ -59,7 +59,8 @@ import kotlinx.coroutines.launch
 private enum class ShopTab(val label: String) { DICE("🎲 Dice"), BOARDS("🏁 Boards"), PAWNS("♟ Pawns"), FRAMES("🖼 Frames") }
 
 @Composable
-fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {}, avatar: String = AVATARS.first()) {
+fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {}, avatar: String = AVATARS.first(), onWatchAd: ((onGranted: () -> Unit) -> Unit)? = null) {
+    fun tryer(kind: String, id: String): (() -> Unit)? = onWatchAd?.let { w -> { w { economy.startTrial(kind, id); onFx(Fx.HOME) } } }
     BackHandler(onBack = onBack)
     var tab by rememberSaveable { mutableStateOf(ShopTab.DICE) }
     var celebrate by remember { mutableIntStateOf(0) }
@@ -124,6 +125,8 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyDice(skin)) onBought() },
                                         onEquip = { economy.equipDice(skin) },
+                                        onTry = tryer("dice", skin.id),
+                                        trying = economy.trial == ("dice" to skin.id),
                                         modifier = Modifier.weight(1f),
                                     ) { showcase -> DicePreview(skin, showcase) }
                                 }
@@ -140,6 +143,8 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyBoard(theme)) onBought() },
                                         onEquip = { economy.equipBoard(theme) },
+                                        onTry = tryer("board", theme.id),
+                                        trying = economy.trial == ("board" to theme.id),
                                         modifier = Modifier.weight(1f),
                                     ) { _ -> BoardPreview(theme) }
                                 }
@@ -157,6 +162,8 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyPawn(style)) onBought() },
                                         onEquip = { economy.equipPawn(style) },
+                                        onTry = tryer("pawn", style.id),
+                                        trying = economy.trial == ("pawn" to style.id),
                                         modifier = Modifier.weight(1f),
                                     ) { showcase -> PawnPreview(style, showcase) }
                                 }
@@ -174,6 +181,8 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyFrame(frame)) onBought() },
                                         onEquip = { economy.equipFrame(frame) },
+                                        onTry = tryer("frame", frame.id),
+                                        trying = economy.trial == ("frame" to frame.id),
                                         modifier = Modifier.weight(1f),
                                     ) { _ -> Framed(frame, 62.dp) { AvatarImage(avatar, 62.dp) } }
                                 }
@@ -265,6 +274,9 @@ private fun ItemCard(
     onBuy: () -> Unit,
     onEquip: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Watch a video to wear this for the next match (null: not offered). */
+    onTry: (() -> Unit)? = null,
+    trying: Boolean = false,
     preview: @Composable (showcase: Int) -> Unit,
 ) {
     var showcase by remember { mutableIntStateOf(0) }
@@ -287,8 +299,8 @@ private fun ItemCard(
         Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
         Spacer(Modifier.height(8.dp))
         val (label, bg, enabledAction) = when {
-            equipped -> Triple("EQUIPPED", Brush.verticalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))), null)
-            owned -> Triple("USE", Brush.verticalGradient(listOf(Color(0xFF9B6BFF), Color(0xFF6A35E8))), onEquip)
+            equipped -> Triple(tr("EQUIPPED"), Brush.verticalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))), null)
+            owned -> Triple(tr("USE"), Brush.verticalGradient(listOf(Color(0xFF9B6BFF), Color(0xFF6A35E8))), onEquip)
             affordable -> Triple("", Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)), onBuy)
             else -> Triple("", Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.1f))), null)
         }
@@ -320,8 +332,27 @@ private fun ItemCard(
                 )
             }
         }
-        if (!owned && !affordable) {
-            Text("Need ${formatCoins(price - coins)} more", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+        if (!owned && !affordable && !trying) {
+            Text(tr("Need {0} more", formatCoins(price - coins)), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (!owned) {
+            if (trying) {
+                Text("✓ Trying it next match", color = Color(0xFF8BF0A9), fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
+            } else if (onTry != null) {
+                Row(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF0E8A45).copy(alpha = 0.85f))
+                        .clickable(onClick = onTry)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GameIconView(GameIcon.VIDEO, 12.dp)
+                    Spacer(Modifier.size(5.dp))
+                    Text(tr("TRY FREE"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
         }
     }
 }

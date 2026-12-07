@@ -7,6 +7,12 @@ object Rewards {
 
     const val WELCOME_BONUS = 500
 
+    /** The free chest refills this often. */
+    const val FREE_CHEST_MS = 4 * 60 * 60 * 1000L
+
+    /** Coins in a free chest. */
+    fun freeChestCoins(random: kotlin.random.Random = kotlin.random.Random.Default): Int = 60 + random.nextInt(0, 10) * 10
+
     /** 7-day login calendar. Day 7 is the big chest; after it the cycle starts again. */
     val DAILY: List<Int> = listOf(50, 75, 100, 150, 200, 300, 500)
 
