@@ -49,6 +49,20 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private var missionClaimed = BooleanArray(Missions.PER_DAY)
     private var chestClaimed = false
 
+    /** Friends who joined through this player's invites and have already been paid for. */
+    var referralsPaid by mutableStateOf(0)
+        private set
+
+    /** Pays for friends who joined through invites since last time. Returns the coins paid. */
+    fun payReferrals(total: Int, reward: Int, cap: Int): Int {
+        val fresh = total.coerceAtMost(cap) - referralsPaid
+        if (fresh <= 0) return 0
+        referralsPaid += fresh
+        prefs.edit().putInt("referralsPaid", referralsPaid).apply()
+        add(fresh * reward)
+        return fresh * reward
+    }
+
     /** When the free chest can next be opened (epoch ms; 0 = now). */
     var freeChestAt by mutableStateOf(0L)
         private set
@@ -94,6 +108,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionClaimed = ints(prefs.getString("missionClaimed", null)).map { it != 0 }.toBooleanArray()
         chestClaimed = prefs.getBoolean("chestClaimed", false)
         freeChestAt = prefs.getLong("freeChestAt", 0L)
+        referralsPaid = prefs.getInt("referralsPaid", 0)
     }
 
     // ---------------------------------------------------------------- Free chest
@@ -284,6 +299,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionClaimed = BooleanArray(Missions.PER_DAY)
         chestClaimed = false
         freeChestAt = 0L
+        referralsPaid = 0
         trial = null
         dailyVersion++
         extrasVersion++
@@ -414,6 +430,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "missionClaimed" to missionClaimed.map { if (it) 1 else 0 },
         "chestClaimed" to chestClaimed,
         "freeChestAt" to freeChestAt,
+        "referralsPaid" to referralsPaid,
     )
 
     /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
@@ -444,7 +461,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         missionClaimed = intList("missionClaimed").map { it != 0 }.toBooleanArray()
         chestClaimed = m["chestClaimed"] as? Boolean ?: false
         freeChestAt = (m["freeChestAt"] as? Number)?.toLong() ?: 0L
-        prefs.edit().putLong("freeChestAt", freeChestAt).apply()
+        referralsPaid = (m["referralsPaid"] as? Number)?.toInt() ?: 0
+        prefs.edit().putLong("freeChestAt", freeChestAt).putInt("referralsPaid", referralsPaid).apply()
         saveExtras()
         prefs.edit()
             .putBoolean("welcomed", true)

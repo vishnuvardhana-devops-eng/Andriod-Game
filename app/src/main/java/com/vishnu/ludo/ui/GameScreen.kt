@@ -58,6 +58,8 @@ import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
 
 @Composable
 fun GameScreen(
@@ -69,6 +71,7 @@ fun GameScreen(
 ) {
     val state = vm.state ?: return
     var confirmQuit by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
     BackHandler { if (state.phase == Phase.GAME_OVER) vm.quit() else confirmQuit = true }
 
     Box(Modifier.fillMaxSize()) {
@@ -94,7 +97,7 @@ fun GameScreen(
                 RoundIcon(if (soundOn) "🔊" else "🔇", onToggleSound)
             }
             Spacer(Modifier.weight(1f))
-            SeatRow(vm, state, BoardGeometry.colorAtCorner(0, vm.viewTurns), BoardGeometry.colorAtCorner(1, vm.viewTurns))
+            SeatRow(vm, state, BoardGeometry.colorAtCorner(0, vm.viewTurns), BoardGeometry.colorAtCorner(1, vm.viewTurns), top = true)
             Spacer(Modifier.height(10.dp))
             LudoBoard(
                 state = state,
@@ -106,13 +109,30 @@ fun GameScreen(
                 turns = vm.viewTurns,
             )
             Spacer(Modifier.height(10.dp))
-            SeatRow(vm, state, BoardGeometry.colorAtCorner(3, vm.viewTurns), BoardGeometry.colorAtCorner(2, vm.viewTurns))
+            SeatRow(vm, state, BoardGeometry.colorAtCorner(3, vm.viewTurns), BoardGeometry.colorAtCorner(2, vm.viewTurns), top = false)
             Spacer(Modifier.height(12.dp))
-            StatusPill(state)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusPill(state)
+                if (vm.canReact && state.phase != Phase.GAME_OVER) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)))
+                            .clickable { picker = !picker },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("😊", fontSize = 22.sp) }
+                }
+            }
             Spacer(Modifier.weight(1f))
         }
 
         BannerPop(vm.banner, Modifier.fillMaxSize())
+
+        if (picker && state.phase != Phase.GAME_OVER) {
+            ReactionPicker(onPick = { vm.react(it); picker = false }, onClose = { picker = false })
+        }
 
         if (state.phase == Phase.GAME_OVER) {
             WinnerOverlay(state, isYou = vm::isYou, result = vm.lastResult, playAgainLabel = vm.playAgainLabel, onPlayAgain = vm::restart, onHome = vm::quit, onDoubleCoins = onDoubleCoins)
@@ -131,15 +151,15 @@ fun GameScreen(
 }
 
 @Composable
-private fun SeatRow(vm: GameController, state: GameState, left: PlayerColor, right: PlayerColor) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Seat(vm, state, left, mirrored = false)
-        Seat(vm, state, right, mirrored = true)
+private fun SeatRow(vm: GameController, state: GameState, left: PlayerColor, right: PlayerColor, top: Boolean) {
+    Row(Modifier.fillMaxWidth().zIndex(if (top) 2f else 1f), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Seat(vm, state, left, mirrored = false, top = top)
+        Seat(vm, state, right, mirrored = true, top = top)
     }
 }
 
 @Composable
-private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirrored: Boolean) {
+private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirrored: Boolean, top: Boolean) {
     val player = state.player(color)
     if (player == null) {
         Spacer(Modifier.size(width = 130.dp, height = 80.dp))
@@ -147,6 +167,7 @@ private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirro
     }
     val isTurn = state.currentPlayer.color == color && state.phase != Phase.GAME_OVER
     val rank = state.winners.indexOf(color).takeIf { it >= 0 }?.plus(1)
+    Box {
     PlayerPanel(
         player = player,
         isTurn = isTurn,
@@ -163,6 +184,17 @@ private fun Seat(vm: GameController, state: GameState, color: PlayerColor, mirro
         turnSeconds = vm.turnSeconds,
         frame = if (vm.isYou(player)) LocalAvatarFrame.current else null,
     )
+    vm.reactions[color]?.let { r ->
+        // Top players' bubbles hang down over the board, bottom players' rise up over it.
+        ReactionBubble(
+            r,
+            below = top,
+            modifier = Modifier
+                .align(if (mirrored) (if (top) Alignment.BottomEnd else Alignment.TopEnd) else (if (top) Alignment.BottomStart else Alignment.TopStart))
+                .offset(y = if (top) 46.dp else (-46).dp),
+        )
+    }
+    }
 }
 
 @Composable

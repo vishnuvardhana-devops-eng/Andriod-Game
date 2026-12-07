@@ -66,8 +66,13 @@ class OnlineViewModel : ViewModel(), GameController {
     override var viewTurns by mutableIntStateOf(0); private set
     override var lastResult by mutableStateOf<MatchResult?>(null); private set
     override val turnSeconds: Int get() = (OnlineReferee.TURN_TIMEOUT_MS / 1000).toInt()
-    override val playAgainLabel: String get() = "NEW ROOM"
+    override val playAgainLabel: String get() = "REMATCH"
     override val headline: String get() = "ONLINE · ROOM ${room?.code.orEmpty()}"
+
+    override var reactions by mutableStateOf<Map<PlayerColor, com.vishnu.ludo.ui.Reaction>>(emptyMap()); private set
+    override val canReact: Boolean get() = room?.game != null && myColor != null
+    private var lastOwnReactionAt = 0L
+    private var reactionsJob: Job? = null
 
     private var observeJob: Job? = null
     private var watchdogJob: Job? = null
@@ -83,6 +88,10 @@ class OnlineViewModel : ViewModel(), GameController {
     private var myRollPending = false
 
     val myColor: PlayerColor? get() = room?.game?.colorOf(uid)
+    val myUid: String? get() = uid.ifEmpty { null }
+
+    /** A room code from an invite link, joined as soon as the online screen opens. */
+    var pendingCode by mutableStateOf<String?>(null)
     val isHost: Boolean get() = room?.host == uid
 
     fun attach(service: RoomService, uid: String) {
@@ -156,11 +165,29 @@ class OnlineViewModel : ViewModel(), GameController {
         observeJob = viewModelScope.launch {
             svc.backend.observe(code).collect { r ->
                 if (r == null) { lobbyError = "The room was closed."; room = null; state = null; return@collect }
+                // A rematch put the room back in the lobby: drop the finished game.
+                if (r.game == null && state != null) resetForRematch()
                 room = r
                 if (r.game != null) updates.trySend(r)
             }
         }
         replayJob = viewModelScope.launch { for (r in updates) replay(r) }
+        reactions = emptyMap()
+        reactionsJob = viewModelScope.launch {
+            runCatching {
+                svc.backend.observeReactions(code).collect { all ->
+                    val g = room?.game ?: return@collect
+                    val now = svc.backend.now()
+                    reactions = all.mapNotNull { (who, v) ->
+                        val (key, at) = v
+                        val color = g.colorOf(who) ?: return@mapNotNull null
+                        // Old ones (from before we arrived) are not replayed.
+                        if (now - at > com.vishnu.ludo.ui.Reactions.SHOW_MS || !com.vishnu.ludo.ui.Reactions.isValid(key)) null
+                        else color to com.vishnu.ludo.ui.Reaction(at, key)
+                    }.toMap()
+                }
+            }
+        }
         watchdogJob = viewModelScope.launch {
             while (isActive) {
                 delay(3000)
@@ -173,7 +200,7 @@ class OnlineViewModel : ViewModel(), GameController {
     }
 
     private fun stopObserving() {
-        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel()
+        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel(); reactionsJob?.cancel()
         updates.close()
     }
 
@@ -379,7 +406,38 @@ class OnlineViewModel : ViewModel(), GameController {
 
     override fun isYou(p: Player): Boolean = p.color == myColor
 
-    override fun restart() = leaveRoom()
+    override fun react(key: String) {
+        val code = room?.code ?: return
+        if (!canReact || !com.vishnu.ludo.ui.Reactions.isValid(key)) return
+        val now = System.currentTimeMillis()
+        if (now - lastOwnReactionAt < com.vishnu.ludo.ui.Reactions.COOLDOWN_MS) return
+        lastOwnReactionAt = now
+        // Show it at once; the database echo replaces it with the same key.
+        myColor?.let { reactions = reactions + (it to com.vishnu.ludo.ui.Reaction(now, key)) }
+        viewModelScope.launch { runCatching { service?.backend?.sendReaction(code, uid, key) } }
+    }
+
+    private fun resetForRematch() {
+        state = null
+        shownSeq = -1
+        reported = false
+        mySixes = 0; myCaptures = 0; myLost = 0
+        lastResult = null
+        effects = emptyList()
+        banner = null
+        reactions = emptyMap()
+        rolling = false
+        movingToken = null
+    }
+
+    /** Rematch: the room goes back to its lobby with everyone still here; the host starts again. */
+    override fun restart() {
+        val code = room?.code ?: return
+        viewModelScope.launch {
+            val r = runCatching { service?.rematch(code, uid) }.getOrNull()
+            if (r == null) leaveRoom() else resetForRematch()
+        }
+    }
 
     override fun quit() = leaveRoom()
 }

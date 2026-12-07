@@ -84,6 +84,9 @@ fun ProfileScreen(
     removeAdsPrice: String? = null,
     adsRemoved: Boolean = false,
     onRemoveAds: () -> Unit = {},
+    /** Shares an invite link (null when there is no account to credit). */
+    onInvite: (() -> Unit)? = null,
+    friendsJoined: Int = 0,
     onBack: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -217,6 +220,24 @@ fun ProfileScreen(
                     deleteError?.let {
                         Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                     }
+                }
+            }
+            if (onInvite != null) {
+                Spacer(Modifier.height(14.dp))
+                Card {
+                    CardTitle(tr("Invite friends"))
+                    Text(
+                        "Each friend who joins with your link gets 300 coins, and you get 500.",
+                        color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp,
+                    )
+                    if (friendsJoined > 0) Text("🎉 $friendsJoined friends joined so far", color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.height(10.dp))
+                    PressableButton(
+                        onClick = onInvite,
+                        depth = Palette.green.dark,
+                        face = Brush.verticalGradient(listOf(Palette.green.light, Palette.green.base)),
+                        height = 52.dp,
+                    ) { Text("💬  INVITE ON WHATSAPP", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp) }
                 }
             }
             if (adsRemoved || removeAdsPrice != null) {

@@ -5,6 +5,12 @@
     <!-- Haptic feedback on dice rolls and captures (silently failed before without this). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Invites open WhatsApp directly when it's installed. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
     <application
         android:name=".LudoApp"
         android:allowBackup="true"

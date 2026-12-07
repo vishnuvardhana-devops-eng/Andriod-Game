@@ -155,6 +155,7 @@ class GameViewModel : ViewModel(), GameController {
         myCaptures = 0
         mySixes = 0
         myLost = 0
+        reactions = emptyMap()
         lastResult = null
         val first = players.indexOfFirst { !it.isBot }.coerceAtLeast(0)
         viewTurns = com.vishnu.ludo.game.BoardGeometry.turnsToBottomLeft(players[first].color)
@@ -309,6 +310,11 @@ class GameViewModel : ViewModel(), GameController {
             _fx.tryEmit(Fx.CAPTURE)
             outcome.captured.forEach { effect(EffectKind.CAPTURE, com.vishnu.ludo.game.BoardGeometry.tokenCenter(it), it.color) }
             showBanner("CAPTURED!", color)
+            // Computer players have a little personality: gloating or sulking now and then.
+            if (before.currentPlayer.isBot && random.nextFloat() < 0.6f) botReact(color, listOf("e:😎", "e:🤣", "e:🔥", "p:8"))
+            outcome.captured.map { it.color }.distinct().forEach { victim ->
+                if (before.player(victim)?.isBot == true && random.nextFloat() < 0.5f) botReact(victim, listOf("e:😭", "e:😡", "e:😱", "p:5"))
+            }
         }
         if (outcome.reachedHome) {
             _fx.tryEmit(Fx.HOME)
@@ -350,6 +356,37 @@ class GameViewModel : ViewModel(), GameController {
             state = s
             if (outcome.captured.isNotEmpty()) delay(200)
             passTurn()
+        }
+    }
+
+    // ---- Reactions ----
+    override var reactions by mutableStateOf<Map<PlayerColor, Reaction>>(emptyMap())
+        private set
+    private var reactionId = 0L
+    private var lastOwnReactionAt = 0L
+
+    override val canReact: Boolean get() = state != null
+
+    override fun react(key: String) {
+        val s = state ?: return
+        if (!Reactions.isValid(key)) return
+        val now = System.currentTimeMillis()
+        if (now - lastOwnReactionAt < Reactions.COOLDOWN_MS) return
+        lastOwnReactionAt = now
+        // Vs computer: the human player; pass & play: whoever's turn it is.
+        val color = if (mode == GameMode.VS_COMPUTER) s.players.firstOrNull { !it.isBot }?.color else s.currentPlayer.color
+        if (color != null) reactions = reactions + (color to Reaction(reactionId++, key))
+        // Sometimes a computer player answers back.
+        if (mode == GameMode.VS_COMPUTER && random.nextFloat() < 0.35f) {
+            s.players.filter { it.isBot }.randomOrNull(random)?.let { botReact(it.color, listOf("e:😂", "e:😎", "p:0", "p:4", "e:🙏")) }
+        }
+    }
+
+    private fun botReact(color: PlayerColor, keys: List<String>) {
+        val key = keys.random(random)
+        viewModelScope.launch(gameJob) {
+            delay(500L + random.nextLong(900))
+            reactions = reactions + (color to Reaction(reactionId++, key))
         }
     }
 

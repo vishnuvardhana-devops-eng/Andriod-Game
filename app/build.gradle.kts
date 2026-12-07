@@ -140,6 +140,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // Installs the baseline profile (src/main/baseline-prof.txt) so startup and screens run pre-compiled.
     implementation(libs.androidx.profileinstaller)
+    // Reads the invite (room code and who invited) from the Play Store link a new player installed from.
+    implementation(libs.installreferrer)
     implementation(libs.androidx.core.splashscreen)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)

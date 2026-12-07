@@ -98,6 +98,35 @@ class OnlineTest {
         assertNull("room is deleted once everyone has left", backend.observe(code).first())
     }
 
+    @Test fun rematchSendsEveryoneStillHereBackToTheLobby() = runBlocking {
+        val room = service.create(alice, Ruleset.QUICK, 3)
+        service.join(room.code, bob); service.join(room.code, cara)
+        service.start(room.code, "alice")
+        assertNull("no rematch while the game is running", service.rematch(room.code, "bob"))
+        // Cara left during the game; play it out.
+        service.leave(room.code, "cara")
+        var steps = 0
+        while (steps++ < 5000) {
+            clock += OnlineReferee.TURN_TIMEOUT_MS + 1
+            val r = service.autoPlayIfStale(room.code) ?: break
+            if (r.status == RoomStatus.FINISHED) break
+        }
+        val again = service.rematch(room.code, "bob")!!
+        assertEquals(RoomStatus.LOBBY, again.status)
+        assertNull(again.game)
+        assertEquals(setOf("alice", "bob"), again.members.keys)
+        assertNotNull("host can start the rematch", service.start(room.code, "alice"))
+        assertNull("outsiders can't trigger it", service.rematch(room.code, "eve"))
+    }
+
+    @Test fun reactionsReachTheRoom() = runBlocking {
+        val code = startTwo()
+        backend.sendReaction(code, "bob", "e:😂")
+        assertEquals("e:😂", backend.observeReactions(code).first()["bob"]?.first)
+        assertTrue(com.vishnu.ludo.ui.Reactions.isValid("p:3"))
+        assertTrue(!com.vishnu.ludo.ui.Reactions.isValid("p:99") && !com.vishnu.ludo.ui.Reactions.isValid("hello"))
+    }
+
     private suspend fun startTwo(): String {
         val room = service.create(alice, Ruleset.CLASSIC, 2)
         service.join(room.code, bob)

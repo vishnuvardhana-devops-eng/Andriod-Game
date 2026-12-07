@@ -54,5 +54,28 @@ check("others cannot read someone's progress", req("GET", "users/alice/save", "b
 check("others cannot overwrite someone's progress", req("PUT", "users/alice/save", "bob", save), 401)
 check("save must have profile, economy and updatedAt", req("PUT", "users/alice/save", "alice", {"profile": {"name": "x"}}), 401)
 check("player can delete own data", req("DELETE", "users/alice", "alice"), 200)
+TS = {".sv": "timestamp"}
+# Reactions: only room members, only their own slot.
+check("member sends a reaction", req("PUT", "reactions/123456/bob", "bob", {"k": "e:😂", "at": TS}), 200)
+check("member reads reactions", req("GET", "reactions/123456", "alice"), 200)
+check("outsider cannot read reactions", req("GET", "reactions/123456", "eve"), 401)
+check("outsider cannot react", req("PUT", "reactions/123456/eve", "eve", {"k": "e:😂", "at": TS}), 401)
+check("cannot react as someone else", req("PUT", "reactions/123456/alice", "bob", {"k": "e:😂", "at": TS}), 401)
+check("reaction text is limited", req("PUT", "reactions/123456/bob", "bob", {"k": "x" * 40, "at": TS}), 401)
+check("member can clear the room's reactions", req("DELETE", "reactions/123456", "alice"), 200)
+# Referrals: a new player credits whoever invited them, once.
+check("new player records their referrer", req("PUT", "referrals/alice/newbie", "newbie", TS), 200)
+check("cannot record twice", req("PUT", "referrals/alice/newbie", "newbie", TS), 401)
+check("cannot refer yourself", req("PUT", "referrals/alice/alice", "alice", TS), 401)
+check("cannot fake someone else's referral", req("PUT", "referrals/alice/other", "newbie", TS), 401)
+check("referrer reads own referrals", req("GET", "referrals/alice", "alice"), 200)
+check("others cannot read referrals", req("GET", "referrals/alice", "bob"), 401)
+# Weekly leaderboard: one win at a time, at most one a minute.
+entry = {"name": "Bob", "avatar": "x", "wins": 1, "at": TS}
+check("first win on the board", req("PUT", "leaderboard/2026-W50/bob", "bob", entry), 200)
+check("another win within a minute is refused", req("PUT", "leaderboard/2026-W50/bob", "bob", dict(entry, wins=2)), 401)
+check("cannot jump ahead", req("PUT", "leaderboard/2026-W50/carl", "carl", dict(entry, wins=50)), 401)
+check("cannot write someone else's entry", req("PUT", "leaderboard/2026-W50/carl", "bob", entry), 401)
+check("anyone signed in can read the board", req("GET", "leaderboard/2026-W50", "eve"), 200)
 print(f"{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)

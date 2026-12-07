@@ -24,6 +24,12 @@ interface RoomBackend {
 
     /** Deletes a room that nobody needs any more. */
     suspend fun remove(code: String) {}
+
+    /** Live reactions in a room: uid to (reaction key, time sent). */
+    fun observeReactions(code: String): Flow<Map<String, Pair<String, Long>>> = kotlinx.coroutines.flow.emptyFlow()
+
+    /** Shows a reaction (emoji or quick-chat phrase) from [uid] to everyone in the room. */
+    suspend fun sendReaction(code: String, uid: String, key: String) {}
 }
 
 /** Thread-safe in-memory backend used by unit tests (and handy for local demos). */
@@ -32,6 +38,13 @@ class InMemoryRoomBackend(private val clock: () -> Long = { System.currentTimeMi
     override fun now() = clock()
     override fun observe(code: String): Flow<Room?> = rooms.map { it[code] }
     override suspend fun remove(code: String) { rooms.value = rooms.value - code }
+
+    private val reactions = MutableStateFlow<Map<String, Map<String, Pair<String, Long>>>>(emptyMap())
+    override fun observeReactions(code: String): Flow<Map<String, Pair<String, Long>>> = reactions.map { it[code].orEmpty() }
+    override suspend fun sendReaction(code: String, uid: String, key: String) {
+        val room = reactions.value[code].orEmpty() + (uid to (key to clock()))
+        reactions.value = reactions.value + (code to room)
+    }
     override suspend fun transact(code: String, change: (Room?) -> Room?): Room? = synchronized(this) {
         val next = change(rooms.value[code]) ?: return null
         rooms.value = rooms.value + (code to next)

@@ -75,6 +75,27 @@ class RoomService(val backend: RoomBackend) {
     suspend fun move(code: String, uid: String, tokenId: Int): Room? =
         backend.transact(code) { it?.let { r -> OnlineReferee.move(r, uid, tokenId, backend.now()) } }
 
+    /**
+     * After a finished game: back to the lobby with the players who are still here, so the same friends can
+     * play again. The first player to ask does it; asking again later changes nothing.
+     */
+    suspend fun rematch(code: String, uid: String): Room? = backend.transact(code) { room ->
+        when {
+            room == null || uid !in room.members -> null
+            room.status == RoomStatus.LOBBY -> room
+            room.status != RoomStatus.FINISHED -> null
+            else -> {
+                val here = room.members.filterValues { it.online }.ifEmpty { room.members.filterKeys { it == uid } }
+                room.copy(
+                    status = RoomStatus.LOBBY,
+                    game = null,
+                    members = here,
+                    host = if (room.host in here) room.host else uid,
+                )
+            }
+        }
+    }
+
     suspend fun autoPlayIfStale(code: String): Room? =
         backend.transact(code) { it?.let { r -> OnlineReferee.autoPlay(r, backend.now()) } }
 }

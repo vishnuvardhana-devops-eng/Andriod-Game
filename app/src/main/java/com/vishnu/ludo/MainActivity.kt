@@ -1,6 +1,7 @@
 package com.vishnu.ludo
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var ads: Ads
     private lateinit var billing: Billing
     private var cloud: CloudSave? = null
+    private lateinit var invites: com.vishnu.ludo.online.Invites
 
     /** A level reached that hasn't been celebrated yet (shown back on the home screen). */
     private var levelUp by mutableStateOf<Int?>(null)
@@ -122,6 +124,8 @@ class MainActivity : ComponentActivity() {
             ads.onMatchFinished()
             Track.event("match_finished", "mode" to "pass_and_play")
         }
+        invites = com.vishnu.ludo.online.Invites(this)
+        lifecycleScope.launch { runCatching { invites.readInstallReferrer() } }
         auth = AuthManager(this)
         if (auth.available) cloud = CloudSave(this, profile, economy)
         onlineVm.onMatchFinished = { matchFinished(it, "online") }
@@ -133,6 +137,7 @@ class MainActivity : ComponentActivity() {
             var showProfile by rememberSaveable { mutableStateOf(false) }
             var showShop by rememberSaveable { mutableStateOf(false) }
             var showOnline by rememberSaveable { mutableStateOf(false) }
+            var friendsJoined by rememberSaveable { mutableStateOf(0) }
             var editAvatar by rememberSaveable { mutableStateOf(false) }
             // Everyone signs in first (when this build has Firebase), then makes their own avatar once.
             val needsSignIn = auth.available && auth.user == null
@@ -145,6 +150,18 @@ class MainActivity : ComponentActivity() {
                 cloud?.attach(u.uid)
                 // First sign-in with Google: use the account's first name if the profile is still default.
                 if (profile.name == "Player") u.name?.substringBefore(' ')?.let { profile.updateName(it) }
+                // Invites: credit whoever invited this phone, pay this player for friends who joined, open the room.
+                if (invites.creditInviter(u.uid)) {
+                    economy.add(com.vishnu.ludo.online.Invites.FRIEND_BONUS)
+                    Toast.makeText(this@MainActivity, "🎁 Welcome! +${com.vishnu.ludo.online.Invites.FRIEND_BONUS} coins for joining with a friend's invite", Toast.LENGTH_LONG).show()
+                    Track.event("referral_joined")
+                }
+                invites.countReferrals(u.uid)?.let { n ->
+                    friendsJoined = n
+                    val paid = economy.payReferrals(n, com.vishnu.ludo.online.Invites.INVITER_REWARD, com.vishnu.ludo.online.Invites.MAX_PAID_REFERRALS)
+                    if (paid > 0) Toast.makeText(this@MainActivity, "🎉 Friends joined with your invite! +$paid coins", Toast.LENGTH_LONG).show()
+                }
+                invites.consumeRoom()?.let { code -> onlineVm.pendingCode = code; showOnline = true }
             }
             // Pop the daily calendar automatically once per launch when a reward is waiting.
             var showDaily by rememberSaveable { mutableStateOf(economy.daily().available) }
@@ -295,6 +312,13 @@ class MainActivity : ComponentActivity() {
                             removeAdsPrice = billing.price,
                             adsRemoved = ads.adsRemoved,
                             onRemoveAds = { billing.buy(this@MainActivity) },
+                            onInvite = auth.user?.let { u ->
+                                {
+                                    com.vishnu.ludo.online.Invites.share(this@MainActivity, com.vishnu.ludo.online.Invites.inviteText(this@MainActivity, u.uid, null))
+                                    Track.event("invite_share")
+                                }
+                            },
+                            friendsJoined = friendsJoined,
                         ) { showProfile = false }
                         Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar, onWatchAd = rewarded("skin_trial"))
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }

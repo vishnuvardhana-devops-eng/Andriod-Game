@@ -20,6 +20,37 @@
           ".validate": "newData.hasChildren(['profile', 'economy', 'updatedAt'])"
         }
       }
+    },
+    "reactions": {
+      "$code": {
+        ".read": "auth != null && root.child('rooms').child($code).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('rooms').child($code).child('members').child(auth.uid).exists()",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('members').child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['k', 'at']) && newData.child('k').isString() && newData.child('k').val().length <= 12 && newData.child('at').val() === now"
+        }
+      }
+    },
+    "referrals": {
+      "$ref": {
+        ".read": "auth != null && auth.uid === $ref",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && $uid !== $ref && !data.exists()",
+          ".validate": "newData.val() === now"
+        }
+      }
+    },
+    "leaderboard": {
+      "$week": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "wins"
+        ],
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['name', 'avatar', 'wins', 'at']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 200 && newData.child('wins').isNumber() && newData.child('at').val() === now && ((!data.exists() && newData.child('wins').val() === 1) || (data.exists() && newData.child('wins').val() === data.child('wins').val() + 1 && now - data.child('at').val() > 60000))"
+        }
+      }
     }
   }
 }

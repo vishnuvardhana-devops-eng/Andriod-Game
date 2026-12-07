@@ -424,6 +424,10 @@ private fun OnlineHome(auth: AuthManager, online: OnlineViewModel, profile: Prof
         Text("Enter the 6-digit code your friend shared", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         FieldBox(Modifier.fillMaxWidth()) { InputText(code, { code = it.filter(Char::isDigit).take(6) }, "Room code", KeyboardType.Number, big = true) }
+        // Opened from an invite link: fill in the friend's room and join it.
+        LaunchedEffect(online.pendingCode) {
+            online.pendingCode?.let { c -> code = c; online.pendingCode = null; online.join(c, me) }
+        }
         Spacer(Modifier.height(12.dp))
         PressableButton(
             onClick = { if (code.length == 6) online.join(code, me) else online.lobbyError = "Room codes have 6 digits." },
@@ -477,13 +481,12 @@ private fun Lobby(online: OnlineViewModel) {
     Spacer(Modifier.height(14.dp))
     PressableButton(
         onClick = {
-            val text = "Let's play Ludo Masti! 🎲 Join my room with code ${room.code}"
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
+            com.vishnu.ludo.online.Invites.share(context, com.vishnu.ludo.online.Invites.inviteText(context, online.myUid, room.code))
         },
         depth = Palette.green.dark,
         face = Brush.verticalGradient(listOf(Palette.green.light, Palette.green.base)),
         height = 56.dp,
-    ) { Text("📤  INVITE FRIENDS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+    ) { Text("💬  INVITE ON WHATSAPP", color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp) }
 
     Spacer(Modifier.height(18.dp))
     GlassCard {

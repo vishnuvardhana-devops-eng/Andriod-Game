@@ -95,7 +95,34 @@ class FirebaseRoomBackend(private val db: FirebaseDatabase = FirebaseDatabase.ge
     }
 
     override suspend fun remove(code: String) {
+        // Reactions first: the rules only let room members delete them, and membership goes with the room.
+        runCatching { reactionsRef.child(code).removeValue().await() }
         runCatching { rooms.child(code).removeValue().await() }
+    }
+
+    /** `reactions/{code}/{uid} = {k, at}`: one live reaction per player, kept apart from the game transactions. */
+    private val reactionsRef = db.getReference("reactions")
+
+    override fun observeReactions(code: String): Flow<Map<String, Pair<String, Long>>> = callbackFlow {
+        val ref = reactionsRef.child(code)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(s: DataSnapshot) {
+                val out = mutableMapOf<String, Pair<String, Long>>()
+                for (child in s.children) {
+                    val k = child.child("k").value as? String ?: continue
+                    val at = (child.child("at").value as? Number)?.toLong() ?: continue
+                    out[child.key ?: continue] = k to at
+                }
+                trySend(out)
+            }
+            override fun onCancelled(e: DatabaseError) { close() }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    override suspend fun sendReaction(code: String, uid: String, key: String) {
+        reactionsRef.child(code).child(uid).setValue(mapOf("k" to key, "at" to com.google.firebase.database.ServerValue.TIMESTAMP)).await()
     }
 
     suspend fun stopPresence(code: String, uid: String) {

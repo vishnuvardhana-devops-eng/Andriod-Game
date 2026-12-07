@@ -32,4 +32,13 @@ interface GameController {
     fun isYou(p: Player): Boolean
     fun restart()
     fun quit()
+
+    /** The latest reaction of each player (emoji or quick-chat phrase). */
+    val reactions: Map<com.vishnu.ludo.game.PlayerColor, Reaction> get() = emptyMap()
+
+    /** Whether the person holding this phone can send reactions here. */
+    val canReact: Boolean get() = false
+
+    /** Sends a reaction ([Reactions] key) as the person holding this phone. */
+    fun react(key: String) {}
 }
