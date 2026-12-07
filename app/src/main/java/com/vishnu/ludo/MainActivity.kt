@@ -48,6 +48,7 @@ import com.vishnu.ludo.online.OnlineViewModel
 import com.vishnu.ludo.online.RoomService
 import com.vishnu.ludo.ui.EconomyStore
 import com.vishnu.ludo.ui.ShopScreen
+import com.vishnu.ludo.ui.achievementValues
 import com.vishnu.ludo.ui.DailyRewardDialog
 import com.vishnu.ludo.ui.LuckySpinDialog
 import com.vishnu.ludo.ui.MissionsDialog
@@ -58,12 +59,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 
-private enum class Screen { WELCOME, AVATAR, MENU, PROFILE, SHOP, ONLINE, GAME }
+private enum class Screen { WELCOME, AVATAR, MENU, PROFILE, SHOP, ONLINE, GAME, SNAKES }
 
 class MainActivity : ComponentActivity() {
 
     private val vm: GameViewModel by viewModels()
     private val onlineVm: OnlineViewModel by viewModels()
+    private val snakesVm: com.vishnu.ludo.ui.SnakesViewModel by viewModels()
     private lateinit var auth: AuthManager
     private lateinit var sound: SoundFx
     private lateinit var profile: ProfileStore
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
     private fun matchFinished(it: com.vishnu.ludo.ui.MatchResult, mode: String) {
         val gained = profile.record(it)
+        economy.addSeasonXp(it.xp)
         economy.add(it.coins.total)
         missionToast(economy.recordMatch(it))
         levelled(gained)
@@ -131,16 +134,29 @@ class MainActivity : ComponentActivity() {
         economy = EconomyStore(this)
         ads = Ads(this)
         ads.start(this)
-        billing = Billing(this) { owned -> ads.setRemoved(owned) }
+        billing = Billing(
+            this,
+            onOwnedChanged = { owned -> ads.setRemoved(owned) },
+            onCoins = { coins -> economy.add(coins) },
+            onVipChanged = { vip ->
+                economy.setVip(vip)
+                ads.setVip(vip)
+                val paid = economy.claimVipDaily(Billing.VIP_DAILY_COINS)
+                if (paid > 0) Toast.makeText(this, "👑 VIP daily bonus: +$paid coins", Toast.LENGTH_LONG).show()
+            },
+        )
         billing.start()
         vm.onMatchFinished = { matchFinished(it, "computer") }
         vm.payEntry = { economy.spend(it) }
+        snakesVm.onMatchFinished = { matchFinished(it, "snakes") }
+        snakesVm.onPassAndPlayFinished = { vm.onPassAndPlayFinished?.invoke() }
         vm.onCantAfford = { rescueNeed = it }
         vm.onPassAndPlayFinished = {
             // The phone's owner gets a little for hosting a local game.
             economy.add(PASS_AND_PLAY_COINS)
             economy.recordPassAndPlay()
             levelled(profile.addXp(PASS_AND_PLAY_XP))
+            economy.addSeasonXp(PASS_AND_PLAY_XP)
             ads.onMatchFinished()
             Track.event("match_finished", "mode" to "pass_and_play")
         }
@@ -201,16 +217,20 @@ class MainActivity : ComponentActivity() {
             var showMissions by rememberSaveable { mutableStateOf(false) }
             var showChest by rememberSaveable { mutableStateOf(false) }
             var showBoard by rememberSaveable { mutableStateOf(false) }
+            var showSeason by rememberSaveable { mutableStateOf(false) }
+            var showAchievements by rememberSaveable { mutableStateOf(false) }
             val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
             LaunchedEffect(Unit) { vm.fx.collect { sound.play(it) } }
             LaunchedEffect(Unit) { onlineVm.fx.collect { sound.play(it) } }
+            LaunchedEffect(Unit) { snakesVm.fx.collect { sound.play(it) } }
 
             val screen = when {
                 needsSignIn -> Screen.WELCOME
                 needsAvatar || editAvatar -> Screen.AVATAR
                 vm.state != null -> Screen.GAME
+                snakesVm.state != null -> Screen.SNAKES
                 showOnline -> Screen.ONLINE
                 showShop -> Screen.SHOP
                 showProfile -> Screen.PROFILE
@@ -220,7 +240,7 @@ class MainActivity : ComponentActivity() {
             // Between-matches ad: only when leaving a finished game (vs computer, or an online room).
             var prevScreen by remember { mutableStateOf(screen) }
             LaunchedEffect(screen) {
-                if (prevScreen == Screen.GAME && screen == Screen.MENU) {
+                if ((prevScreen == Screen.GAME || prevScreen == Screen.SNAKES) && screen == Screen.MENU) {
                     ads.maybeShowInterstitial(this@MainActivity)
                     // After the first match is a natural moment to ask about reminders.
                     if (settings.notifications && profile.stats.played + 0 >= 1) askForNotifications()
@@ -264,7 +284,7 @@ class MainActivity : ComponentActivity() {
                         when {
                             targetState == Screen.WELCOME || initialState == Screen.WELCOME ->
                                 fadeIn(tween(450)) togetherWith fadeOut(tween(300))
-                            targetState == Screen.GAME ->
+                            targetState == Screen.GAME || targetState == Screen.SNAKES ->
                                 (scaleIn(tween(450), initialScale = 0.85f) + fadeIn(tween(350))) togetherWith
                                     (scaleOut(tween(350), targetScale = 1.1f) + fadeOut(tween(300)))
                             targetState == Screen.PROFILE || targetState == Screen.SHOP || targetState == Screen.ONLINE ->
@@ -292,6 +312,14 @@ class MainActivity : ComponentActivity() {
                             onOpenMissions = { showMissions = true; Track.event("open_missions") },
                             onOpenSettings = { showSettings = true },
                             onOpenChest = { showChest = true; Track.event("open_free_chest") },
+                            onOpenSeason = { showSeason = true; Track.event("open_season") },
+                            onStartSnakes = { mode, players ->
+                                showProfile = false
+                                showShop = false
+                                snakesVm.start(mode, players)
+                                Track.event("snakes_start", "mode" to mode.name)
+                            },
+                            seasonBadge = economy.seasonXp.let { economy.seasonToCollect() },
                             onOpenLeaderboard = if (leaderboard != null && auth.user != null) ({ showBoard = true; Track.event("open_leaderboard") }) else null,
                             bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
                         ) { mode, players, ruleset, table ->
@@ -356,10 +384,17 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             friendsJoined = friendsJoined,
+                            onOpenAchievements = { showAchievements = true },
+                            achievementsBadge = com.vishnu.ludo.game.Achievements.claimable(profile.achievementValues(), economy.achievementsClaimed),
                         ) { showProfile = false }
-                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar, onWatchAd = rewarded("skin_trial"))
+                        Screen.SHOP -> ShopScreen(economy, onBack = { showShop = false }, onFx = sound::play, avatar = profile.avatar, onWatchAd = rewarded("skin_trial"),
+                            packs = Billing.PACKS.mapNotNull { p -> billing.packPrices[p.id]?.let { com.vishnu.ludo.ui.StorePack(p.id, p.coins, it, p.tag) } },
+                            onBuyPack = { id -> billing.buyPack(this@MainActivity, id) },
+                            vipPrice = billing.vipPrice,
+                            onBuyVip = { billing.buyVip(this@MainActivity) })
                         Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
                         Screen.GAME -> GameScreen(vm, soundOn, toggle, onDoubleCoins = doubleCoins)
+                        Screen.SNAKES -> com.vishnu.ludo.ui.SnakesScreen(snakesVm, soundOn, toggle)
                     }
                 }
                 if (showDaily && screen == Screen.MENU) {
@@ -402,6 +437,18 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showChest && screen == Screen.MENU) {
                     com.vishnu.ludo.ui.FreeChestDialog(economy, onClose = { showChest = false }, onFx = sound::play, onWatchAd = rewarded("free_chest"))
+                }
+                if (showSeason && screen == Screen.MENU) {
+                    com.vishnu.ludo.ui.SeasonPassDialog(
+                        economy,
+                        onClose = { showSeason = false },
+                        onFx = sound::play,
+                        onWatchAd = rewarded("season_bonus"),
+                        onSpin = { showSeason = false; showSpin = true },
+                    )
+                }
+                if (showAchievements && screen == Screen.PROFILE) {
+                    com.vishnu.ludo.ui.AchievementsDialog(economy, profile.achievementValues(), onClose = { showAchievements = false }, onFx = sound::play)
                 }
                 if (showBoard && screen == Screen.MENU) {
                     leaderboard?.let { com.vishnu.ludo.ui.LeaderboardDialog(it, auth.user?.uid) { showBoard = false } }

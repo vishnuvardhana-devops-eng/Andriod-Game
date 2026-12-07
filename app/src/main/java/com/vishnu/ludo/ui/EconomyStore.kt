@@ -49,6 +49,118 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private var missionClaimed = BooleanArray(Missions.PER_DAY)
     private var chestClaimed = false
 
+    // ---------------------------------------------------------------- VIP
+
+    /** VIP subscription active (from Play Billing; not saved, Play is asked on every launch). */
+    var vipActive by mutableStateOf(false)
+        private set
+
+    fun setVip(active: Boolean) { vipActive = active }
+
+    /** VIP's daily coins, once a day while the subscription is active. Returns the coins paid. */
+    fun claimVipDaily(coins: Int): Int {
+        if (!vipActive) return 0
+        val day = today()
+        if (prefs.getLong("vipDay", -1L) == day) return 0
+        prefs.edit().putLong("vipDay", day).apply()
+        add(coins)
+        return coins
+    }
+
+    // ---------------------------------------------------------------- Achievements
+
+    /** Tiers collected per achievement id. */
+    var achievementsClaimed by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+
+    /** Collects the next tier of [a] if it has been reached. Returns the coins paid. */
+    fun claimAchievement(a: com.vishnu.ludo.game.Achievements.Achievement, value: Int): Int {
+        val done = achievementsClaimed[a.id] ?: 0
+        if (com.vishnu.ludo.game.Achievements.tiersReached(a, value) <= done) return 0
+        val coins = com.vishnu.ludo.game.Achievements.reward(done)
+        achievementsClaimed = achievementsClaimed + (a.id to done + 1)
+        prefs.edit().putString("achievements", achievementsClaimed.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+        add(coins)
+        return coins
+    }
+
+    // ---------------------------------------------------------------- Season pass
+
+    var seasonId by mutableStateOf(0)
+        private set
+    var seasonXp by mutableStateOf(0)
+        private set
+    var seasonFree by mutableStateOf<Set<Int>>(emptySet())
+        private set
+    var seasonBonus by mutableStateOf<Set<Int>>(emptySet())
+        private set
+
+    private fun rollSeason() {
+        val current = com.vishnu.ludo.game.Season.index(today())
+        if (seasonId == current) return
+        seasonId = current
+        seasonXp = 0
+        seasonFree = emptySet()
+        seasonBonus = emptySet()
+        saveSeason()
+    }
+
+    private fun saveSeason() {
+        prefs.edit()
+            .putInt("seasonId", seasonId).putInt("seasonXp", seasonXp)
+            .putString("seasonFree", seasonFree.joinToString(",")).putString("seasonBonus", seasonBonus.joinToString(","))
+            .apply()
+    }
+
+    fun addSeasonXp(xp: Int) {
+        rollSeason()
+        seasonXp += xp
+        saveSeason()
+        onChanged?.invoke()
+    }
+
+    fun seasonLevel(): Int { rollSeason(); return com.vishnu.ludo.game.Season.level(seasonXp) }
+
+    /** Free rewards reached but not collected (for the home badge). */
+    fun seasonToCollect(): Int { val l = seasonLevel(); return (1..l).count { it !in seasonFree } }
+
+    /**
+     * Collects a season level's reward ([bonus] = the video track). Returns a short description of what was
+     * given, or null if it can't be collected. A free spin is handed back as "spin" for the caller to open.
+     */
+    fun claimSeason(level: Int, bonus: Boolean): String? {
+        if (level < 1 || level > seasonLevel()) return null
+        if ((if (bonus) seasonBonus else seasonFree).contains(level)) return null
+        if (bonus) seasonBonus = seasonBonus + level else seasonFree = seasonFree + level
+        saveSeason()
+        val reward = if (bonus) com.vishnu.ludo.game.Season.bonus(level) else com.vishnu.ludo.game.Season.free(level)
+        return when (reward) {
+            is com.vishnu.ludo.game.Season.Reward.Coins -> { add(reward.amount); "+${reward.amount} coins" }
+            is com.vishnu.ludo.game.Season.Reward.FreeSpin -> {
+                // An extra spin: undo today's free-spin use so the wheel can be spun again.
+                spinFreeDay = -1L
+                saveExtras()
+                onChanged?.invoke()
+                "spin"
+            }
+            is com.vishnu.ludo.game.Season.Reward.Item -> if (grantItem(reward.kind, reward.id)) "item:${reward.kind}" else { add(reward.fallbackCoins); "+${reward.fallbackCoins} coins" }
+        }
+    }
+
+    /** Gives an exclusive item. Returns false if it was already owned. */
+    private fun grantItem(kind: String, id: String): Boolean {
+        val edit = prefs.edit()
+        val fresh = when (kind) {
+            "dice" -> (id !in ownedDice).also { ownedDice = ownedDice + id; edit.putStringSet("ownedDice", ownedDice) }
+            "board" -> (id !in ownedBoards).also { ownedBoards = ownedBoards + id; edit.putStringSet("ownedBoards", ownedBoards) }
+            "frame" -> (id !in ownedFrames).also { ownedFrames = ownedFrames + id; edit.putStringSet("ownedFrames", ownedFrames) }
+            else -> false
+        }
+        edit.apply()
+        onChanged?.invoke()
+        return fresh
+    }
+
     /** The last weekly leaderboard whose prize was paid (so it is paid once). */
     var lastPrizeWeek by mutableStateOf("")
         private set
@@ -123,7 +235,17 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         freeChestAt = prefs.getLong("freeChestAt", 0L)
         referralsPaid = prefs.getInt("referralsPaid", 0)
         lastPrizeWeek = prefs.getString("lastPrizeWeek", "")!!
+        achievementsClaimed = parseClaims(prefs.getString("achievements", null))
+        seasonId = prefs.getInt("seasonId", 0)
+        seasonXp = prefs.getInt("seasonXp", 0)
+        seasonFree = parseInts(prefs.getString("seasonFree", null))
+        seasonBonus = parseInts(prefs.getString("seasonBonus", null))
     }
+
+    private fun parseClaims(raw: String?): Map<String, Int> =
+        raw.orEmpty().split(',').mapNotNull { e -> e.split(':').takeIf { it.size == 2 }?.let { (k, v) -> v.toIntOrNull()?.let { k to it } } }.toMap()
+
+    private fun parseInts(raw: String?): Set<Int> = raw.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
 
     // ---------------------------------------------------------------- Free chest
 
@@ -274,7 +396,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     val dice: DiceSkin get() = Cosmetics.diceById(trial?.takeIf { it.first == "dice" }?.second ?: diceId)
     val board: BoardTheme get() = Cosmetics.boardById(trial?.takeIf { it.first == "board" }?.second ?: boardId)
     val pawn: PawnStyle get() = Cosmetics.pawnById(trial?.takeIf { it.first == "pawn" }?.second ?: pawnId)
-    val frame: AvatarFrame get() = Cosmetics.frameById(trial?.takeIf { it.first == "frame" }?.second ?: frameId)
+    val frame: AvatarFrame get() = Cosmetics.frameById(trial?.takeIf { it.first == "frame" }?.second ?: frameId.takeIf { ownsFrame(it) } ?: "none")
 
     fun daily(): Rewards.DailyState = Rewards.daily(lastClaimDay, lastIndex, today())
 
@@ -315,6 +437,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         freeChestAt = 0L
         referralsPaid = 0
         lastPrizeWeek = ""
+        achievementsClaimed = emptyMap()
+        seasonId = 0; seasonXp = 0; seasonFree = emptySet(); seasonBonus = emptySet()
         trial = null
         dailyVersion++
         extrasVersion++
@@ -347,7 +471,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     fun buyDice(skin: DiceSkin): Boolean {
         if (skin.id in ownedDice) return true
-        if (coins < skin.price) return false
+        if (skin.price < 0 || coins < skin.price) return false
         coins -= skin.price
         ownedDice = ownedDice + skin.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedDice", ownedDice).apply()
@@ -358,7 +482,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     fun buyBoard(theme: BoardTheme): Boolean {
         if (theme.id in ownedBoards) return true
-        if (coins < theme.price) return false
+        if (theme.price < 0 || coins < theme.price) return false
         coins -= theme.price
         ownedBoards = ownedBoards + theme.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedBoards", ownedBoards).apply()
@@ -369,7 +493,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     fun buyPawn(style: PawnStyle): Boolean {
         if (style.id in ownedPawns) return true
-        if (coins < style.price) return false
+        if (style.price < 0 || coins < style.price) return false
         coins -= style.price
         ownedPawns = ownedPawns + style.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedPawns", ownedPawns).apply()
@@ -380,7 +504,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
 
     fun buyFrame(frame: AvatarFrame): Boolean {
         if (frame.id in ownedFrames) return true
-        if (coins < frame.price) return false
+        if (frame.price < 0 || coins < frame.price) return false
         coins -= frame.price
         ownedFrames = ownedFrames + frame.id
         prefs.edit().putInt("coins", coins).putStringSet("ownedFrames", ownedFrames).apply()
@@ -396,8 +520,10 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         onChanged?.invoke()
     }
 
+    fun ownsFrame(id: String): Boolean = id in ownedFrames || (id == "vip" && vipActive)
+
     fun equipFrame(frame: AvatarFrame) {
-        if (frame.id !in ownedFrames) return
+        if (!ownsFrame(frame.id)) return
         frameId = frame.id
         prefs.edit().putString("frame", frame.id).apply()
         onChanged?.invoke()
@@ -447,6 +573,11 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "freeChestAt" to freeChestAt,
         "referralsPaid" to referralsPaid,
         "lastPrizeWeek" to lastPrizeWeek,
+        "achievements" to achievementsClaimed.entries.joinToString(",") { "${it.key}:${it.value}" },
+        "seasonId" to seasonId,
+        "seasonXp" to seasonXp,
+        "seasonFree" to seasonFree.sorted().joinToString(","),
+        "seasonBonus" to seasonBonus.sorted().joinToString(","),
     )
 
     /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
@@ -479,6 +610,13 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         freeChestAt = (m["freeChestAt"] as? Number)?.toLong() ?: 0L
         referralsPaid = (m["referralsPaid"] as? Number)?.toInt() ?: 0
         lastPrizeWeek = m["lastPrizeWeek"] as? String ?: ""
+        achievementsClaimed = parseClaims(m["achievements"] as? String)
+        seasonId = (m["seasonId"] as? Number)?.toInt() ?: 0
+        seasonXp = (m["seasonXp"] as? Number)?.toInt() ?: 0
+        seasonFree = parseInts(m["seasonFree"] as? String)
+        seasonBonus = parseInts(m["seasonBonus"] as? String)
+        prefs.edit().putString("achievements", m["achievements"] as? String ?: "").apply()
+        saveSeason()
         prefs.edit().putLong("freeChestAt", freeChestAt).putInt("referralsPaid", referralsPaid).putString("lastPrizeWeek", lastPrizeWeek).apply()
         saveExtras()
         prefs.edit()

@@ -120,6 +120,28 @@ private fun FrameCanvas(kind: FrameKind, modifier: Modifier, time: () -> Float) 
                 }
                 drawCircle(Color.White.copy(alpha = 0.7f), radius = R * 1.09f, center = c, style = Stroke(R * 0.03f))
             }
+            FrameKind.SEASON -> {
+                drawCircle(Brush.sweepGradient(listOf(Color(0xFF9B4DFF), Palette.gold, Color(0xFF9B4DFF)), center = c), radius = R * 1.08f, center = c, style = Stroke(R * 0.14f))
+                for (side in listOf(-1f, 1f)) {
+                    for (k in 0 until 6) {
+                        val a = PI / 2 + side * (0.4 + k * 0.36)
+                        val p = c + polar(a, R * 1.22f)
+                        leaf(p, R * 0.18f, Math.toDegrees((a + side * PI / 2)).toFloat() + 90f)
+                    }
+                }
+                val tw = (sin(t * 2 * PI).toFloat() + 1) / 2
+                twinkle(c + Offset(0f, -R * 1.25f), R * (0.18f + 0.06f * tw), Palette.gold)
+                ribbon(c + Offset(0f, R * 1.16f), R)
+            }
+            FrameKind.VIP -> {
+                drawCircle(Brush.sweepGradient(listOf(Palette.gold, Color(0xFF2A0C66), Palette.gold, Color(0xFF2A0C66), Palette.gold), center = c), radius = R * 1.08f, center = c, style = Stroke(R * 0.18f))
+                drawCircle(Color.White.copy(alpha = 0.6f), radius = R * 1.18f, center = c, style = Stroke(R * 0.025f))
+                for (i in 0 until 4) gem(c + polar(i * PI / 2 + PI / 4, R * 1.08f), R * 0.11f)
+                crown(Offset(c.x, c.y - R * 1.1f), R * 0.7f)
+                // Gold "VIP" plate at the bottom.
+                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.gold, Palette.goldDark)), topLeft = Offset(c.x - R * 0.42f, c.y + R * 1.0f), size = Size(R * 0.84f, R * 0.3f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(R * 0.1f))
+                for (k in 0 until 3) drawCircle(Color(0xFF2A0C66), radius = R * 0.05f, center = Offset(c.x + (k - 1) * R * 0.22f, c.y + R * 1.15f))
+            }
             FrameKind.DIAMOND -> {
                 drawCircle(Brush.sweepGradient(listOf(Color(0xFFFFFFFF), Color(0xFF9CC8FF), Color(0xFFE6F2FF), Color(0xFF7E9CC9), Color(0xFFFFFFFF)), center = c), radius = R * 1.08f, center = c, style = Stroke(R * 0.17f))
                 for (i in 0 until 10) {

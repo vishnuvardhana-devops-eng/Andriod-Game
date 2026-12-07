@@ -193,6 +193,31 @@ class ScreenshotTest {
     }
 
     @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun snakes() {
+        val vm = SnakesViewModel()
+        vm.start(GameMode.VS_COMPUTER, buildPlayers(GameMode.VS_COMPUTER, 4, com.vishnu.ludo.game.PlayerColor.RED, "Vishnu"))
+        shoot("snakes", waitMs = 2500) { SnakesScreen(vm, true, {}) }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun seasonPass() {
+        val e = EconomyStore(ctx()); e.addSeasonXp(1700)
+        shoot("season") { SeasonPassDialog(e, onClose = {}, onWatchAd = {}, onSpin = {}) }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun achievements() {
+        val p = ProfileStore(ctx())
+        p.record(MatchResult(1, 4, 12, 4, com.vishnu.ludo.game.Ruleset.CLASSIC, sixes = 30))
+        shoot("achievements") { AchievementsDialog(EconomyStore(ctx()), p.achievementValues(), onClose = {}) }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun shopStore() = shoot("shop_store") {
+        ShopScreen(EconomyStore(ctx()), onBack = {}, packs = listOf(StorePack("a", 5000, "₹49", null), StorePack("b", 15000, "₹129", "POPULAR"), StorePack("c", 50000, "₹349", "BEST VALUE")), vipPrice = "₹149")
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
     @Test fun winScreen() = shoot("win") {
         GameScreen(StubGame(gameState(true), MatchResult(1, 4, 3, 4, com.vishnu.ludo.game.Ruleset.CLASSIC, entry = 100)), true, {})
     }

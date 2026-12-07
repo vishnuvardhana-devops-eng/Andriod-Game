@@ -74,6 +74,16 @@ class Ads(context: Context) {
     var adsRemoved by mutableStateOf(prefs.getBoolean("removed", false))
         private set
 
+    /** VIP members see no banner and no between-match ads either (optional videos stay). */
+    private var vipOn by mutableStateOf(false)
+    fun setVip(active: Boolean) {
+        vipOn = active
+        if (active) { interstitial = null; appOpen = null }
+    }
+
+    /** No banner, no between-match or app-open ads: bought "Remove ads" or VIP. */
+    private val noAds: Boolean get() = adsRemoved || vipOn
+
     fun setRemoved(removed: Boolean) {
         adsRemoved = removed
         prefs.edit().putBoolean("removed", removed).apply()
@@ -135,7 +145,7 @@ class Ads(context: Context) {
     }
 
     private fun loadInterstitial() {
-        if (!started.get() || adsRemoved || loadingInterstitial || interstitial != null) return
+        if (!started.get() || noAds || loadingInterstitial || interstitial != null) return
         loadingInterstitial = true
         InterstitialAd.load(appContext, BuildConfig.ADMOB_INTERSTITIAL_ID, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
             override fun onAdLoaded(ad: InterstitialAd) {
@@ -186,7 +196,7 @@ class Ads(context: Context) {
     }
 
     private fun loadAppOpen() {
-        if (!started.get() || adsRemoved || loadingAppOpen || appOpen != null || BuildConfig.ADMOB_APP_OPEN_ID.isBlank()) return
+        if (!started.get() || noAds || loadingAppOpen || appOpen != null || BuildConfig.ADMOB_APP_OPEN_ID.isBlank()) return
         loadingAppOpen = true
         AppOpenAd.load(appContext, BuildConfig.ADMOB_APP_OPEN_ID, AdRequest.Builder().build(), object : AppOpenAd.AppOpenAdLoadCallback() {
             override fun onAdLoaded(ad: AppOpenAd) {
@@ -212,7 +222,7 @@ class Ads(context: Context) {
         val away = now - prefs.getLong("backgroundAt", now)
         val ad = appOpen
         val fresh = now - appOpenLoadedAt < 4 * 60 * 60 * 1000L
-        val due = !adsRemoved && !inGame && prefs.getInt("matches", 0) >= APP_OPEN_MIN_MATCHES &&
+        val due = !noAds && !inGame && prefs.getInt("matches", 0) >= APP_OPEN_MIN_MATCHES &&
             away >= APP_OPEN_AWAY_MS && now - lastFullScreenAt > INTERSTITIAL_GAP_MS
         if (ad == null || !fresh) { appOpen = null; loadAppOpen(); return }
         if (!due) return
@@ -236,7 +246,7 @@ class Ads(context: Context) {
     fun maybeShowInterstitial(activity: Activity) {
         if (!matchJustFinished) return
         matchJustFinished = false
-        if (adsRemoved) return
+        if (noAds) return
         val matches = prefs.getInt("matches", 0)
         val now = System.currentTimeMillis()
         val due = matches >= FREE_MATCHES && matches % MATCHES_PER_INTERSTITIAL == 0 && now - lastFullScreenAt > INTERSTITIAL_GAP_MS
@@ -263,7 +273,7 @@ class Ads(context: Context) {
         }.getOrDefault(false)
 
     /** Banner on the home page: only with a banner unit ID, after consent, and without "Remove ads". */
-    val showBanner: Boolean get() = canShowAds && !adsRemoved && BuildConfig.ADMOB_BANNER_ID.isNotBlank()
+    val showBanner: Boolean get() = canShowAds && !noAds && BuildConfig.ADMOB_BANNER_ID.isNotBlank()
 
     companion object {
         const val REWARD_COINS = 100

@@ -87,6 +87,8 @@ fun ProfileScreen(
     /** Shares an invite link (null when there is no account to credit). */
     onInvite: (() -> Unit)? = null,
     friendsJoined: Int = 0,
+    onOpenAchievements: (() -> Unit)? = null,
+    achievementsBadge: Int = 0,
     onBack: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -219,6 +221,25 @@ fun ProfileScreen(
                     }
                     deleteError?.let {
                         Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
+                }
+            }
+            if (onOpenAchievements != null) {
+                Spacer(Modifier.height(14.dp))
+                PressableButton(
+                    onClick = onOpenAchievements,
+                    depth = Color(0xFF8A5A00),
+                    face = Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)),
+                    height = 54.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🏅  " + tr("ACHIEVEMENTS"), color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        if (achievementsBadge > 0) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF2D2D)), contentAlignment = Alignment.Center) {
+                                Text("$achievementsBadge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
                     }
                 }
             }

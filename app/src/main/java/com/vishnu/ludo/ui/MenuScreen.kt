@@ -91,9 +91,12 @@ fun MenuScreen(
     onOpenSeason: (() -> Unit)? = null,
     seasonBadge: Int = 0,
     onOpenLeaderboard: (() -> Unit)? = null,
+    /** Starts Snakes & Ladders (null hides the game choice in the setup). */
+    onStartSnakes: ((GameMode, List<Player>) -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     onStart: (GameMode, List<Player>, Ruleset, com.vishnu.ludo.game.Tables.Table) -> Unit,
 ) {
+    var snakes by rememberSaveable { mutableStateOf(false) }
     var tableId by rememberSaveable { mutableStateOf(com.vishnu.ludo.game.Tables.ALL[1].id) }
     var mode by rememberSaveable { mutableStateOf<GameMode?>(null) }
     var count by rememberSaveable { mutableIntStateOf(4) }
@@ -174,13 +177,17 @@ fun MenuScreen(
                                 onTable = { tableId = it.id },
                                 level = profile?.level ?: 1,
                                 coins = economy?.coins,
+                                snakes = if (onStartSnakes != null) snakes else null,
+                                onSnakes = { snakes = it },
                                 onBack = { mode = null },
                                 onStart = {
                                     val chosen = m
                                     mode = null
+                                    val players = buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first())
+                                    if (snakes && onStartSnakes != null) { onStartSnakes(chosen, players); return@Setup }
                                     onStart(
                                         chosen,
-                                        buildPlayers(chosen, count, myColor, profile?.name ?: "You", profile?.avatar ?: AVATARS.first()),
+                                        players,
                                         ruleset,
                                         com.vishnu.ludo.game.Tables.byId(tableId),
                                     )
@@ -624,11 +631,14 @@ private fun Setup(
     onTable: (com.vishnu.ludo.game.Tables.Table) -> Unit = {},
     level: Int = 1,
     coins: Int? = null,
+    /** Snakes & Ladders chosen (null: the choice isn't offered). */
+    snakes: Boolean? = null,
+    onSnakes: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
-    // Coin tables only exist against the computer, and only when there's a wallet.
-    val tables = mode == GameMode.VS_COMPUTER && coins != null
+    // Coin tables only exist for Ludo against the computer, and only when there's a wallet.
+    val tables = mode == GameMode.VS_COMPUTER && coins != null && snakes != true
     Column(
         Modifier
             .fillMaxWidth()
@@ -648,13 +658,32 @@ private fun Setup(
         }
         Spacer(Modifier.height(14.dp))
 
+        if (snakes != null) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f)).padding(4.dp),
+            ) {
+                listOf(false to "🎲  Ludo", true to "🐍  Snakes & Ladders").forEach { (v, label) ->
+                    val on = snakes == v
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold)) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+                            .clickable { onSnakes(v) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = if (on) Palette.ink else Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1) }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         if (tables) {
             SectionLabel(tr("Table"))
             TablePicker(table, onTable, level, coins ?: 0, count)
             Spacer(Modifier.height(16.dp))
         }
-        SectionLabel(tr("Game mode"))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (snakes != true) SectionLabel(tr("Game mode"))
+        if (snakes != true) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Ruleset.entries.forEach { r ->
                 val selected = r == ruleset
                 val scale by animateFloatAsState(if (selected) 1f else 0.94f, spring(dampingRatio = 0.5f), label = "rs")

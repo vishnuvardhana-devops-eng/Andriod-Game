@@ -59,7 +59,18 @@ import kotlinx.coroutines.launch
 private enum class ShopTab(val label: String) { DICE("🎲 Dice"), BOARDS("🏁 Boards"), PAWNS("♟ Pawns"), FRAMES("🖼 Frames") }
 
 @Composable
-fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {}, avatar: String = AVATARS.first(), onWatchAd: ((onGranted: () -> Unit) -> Unit)? = null) {
+fun ShopScreen(
+    economy: EconomyStore,
+    onBack: () -> Unit,
+    onFx: (Fx) -> Unit = {},
+    avatar: String = AVATARS.first(),
+    onWatchAd: ((onGranted: () -> Unit) -> Unit)? = null,
+    /** Coin packs Play offers: product id, coins, price, tag. Empty hides the strip. */
+    packs: List<StorePack> = emptyList(),
+    onBuyPack: (String) -> Unit = {},
+    vipPrice: String? = null,
+    onBuyVip: () -> Unit = {},
+) {
     fun tryer(kind: String, id: String): (() -> Unit)? = onWatchAd?.let { w -> { w { economy.startTrial(kind, id); onFx(Fx.HOME) } } }
     BackHandler(onBack = onBack)
     var tab by rememberSaveable { mutableStateOf(ShopTab.DICE) }
@@ -113,6 +124,10 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
             ) { t ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     val onBought = { celebrate++; onFx(Fx.HOME) }
+                    if (packs.isNotEmpty() || vipPrice != null || economy.vipActive) {
+                        StoreStrip(packs, onBuyPack, vipPrice, economy.vipActive, onBuyVip)
+                        Spacer(Modifier.height(12.dp))
+                    }
                     when (t) {
                         ShopTab.DICE -> Cosmetics.dice.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
@@ -176,7 +191,7 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
                                     ItemCard(
                                         name = frame.name,
                                         price = frame.price,
-                                        owned = frame.id in economy.ownedFrames,
+                                        owned = economy.ownsFrame(frame.id),
                                         equipped = frame.id == economy.frameId,
                                         coins = economy.coins,
                                         onBuy = { if (economy.buyFrame(frame)) onBought() },
@@ -279,6 +294,28 @@ private fun ItemCard(
     trying: Boolean = false,
     preview: @Composable (showcase: Int) -> Unit,
 ) {
+    // Season-pass and VIP items can't be bought: show where they come from instead.
+    if (price < 0 && !owned) {
+        Column(
+            modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0x33B98CFF), Color.White.copy(alpha = 0.05f))))
+                .border(2.dp, Color(0xFFB98CFF).copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.25f), contentAlignment = Alignment.Center) { preview(0) }
+            Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (name.startsWith("VIP")) "👑 VIP only" else "🏆 " + tr("SEASON PASS"),
+                color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f)).padding(vertical = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        return
+    }
     var showcase by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -351,6 +388,70 @@ private fun ItemCard(
                     GameIconView(GameIcon.VIDEO, 12.dp)
                     Spacer(Modifier.size(5.dp))
                     Text(tr("TRY FREE"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
+    }
+}
+
+data class StorePack(val id: String, val coins: Int, val price: String, val tag: String?)
+
+/** VIP card and coin packs from Play, above the cosmetic items. */
+@Composable
+private fun StoreStrip(packs: List<StorePack>, onBuyPack: (String) -> Unit, vipPrice: String?, vipActive: Boolean, onBuyVip: () -> Unit) {
+    if (vipActive || vipPrice != null) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2A0C66), Color(0xFF6A2BD1), Color(0xFF2A0C66))))
+                .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.goldDark)), RoundedCornerShape(22.dp))
+                .shine()
+                .clickable(enabled = !vipActive, onClick = onBuyVip)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Framed(Cosmetics.frameById("vip"), 44.dp) { Text("👑", fontSize = 30.sp) }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (vipActive) "YOU'RE VIP" else "BECOME VIP", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                Text("No ads · +${com.vishnu.ludo.billing.Billing.VIP_DAILY_COINS} coins every day · VIP Crown frame", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+            }
+            if (!vipActive && vipPrice != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(vipPrice, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text("/ month", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    if (packs.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            packs.forEach { p ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3A2A8C), Color(0xFF1E1650))))
+                        .border(1.5.dp, if (p.tag != null) Palette.gold else Color.White.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+                        .clickable { onBuyPack(p.id) }
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(p.tag ?: " ", color = Palette.gold, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    // More coins, bigger pile.
+                    Box(contentAlignment = Alignment.Center) {
+                        val n = when { p.coins >= 50_000 -> 3; p.coins >= 15_000 -> 2; else -> 1 }
+                        for (i in 0 until n) Box(Modifier.padding(start = (i * 10).dp, top = (i * 4).dp)) { Coin(28.dp) }
+                    }
+                    Text(formatCoins(p.coins), color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        p.price,
+                        color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 13.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Palette.gold))).padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
                 }
             }
         }

@@ -25,6 +25,62 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
 
+## What's new in v1.8
+
+| Snakes & Ladders | Season pass | VIP & coin packs | Hindi |
+|---|---|---|---|
+| ![Snakes](docs/screenshots/snakes.png) | ![Season](docs/screenshots/season.png) | ![Store](docs/screenshots/shop_store.png) | ![Hindi](docs/screenshots/home_hindi.png) |
+
+- **Speed:**
+  - a baseline profile, so first launch and screens open pre-compiled
+  - sounds load off the main thread
+  - the background is cached
+  - a **Graphics** setting (Auto / High / Smooth); Auto picks Smooth on weaker phones
+- **Coin tables vs computer:**
+  - six tables from Practice to Royal (50,000 entry); the winner takes the pot, and the computer plays better at higher tables
+  - tables unlock with your level
+  - if you can't afford a table, a "coin rescue" video tops you up
+- **Levels and ranks:** XP from every match, Bronze to Legend, coins and a celebration on every level-up.
+- **Pass & play** now earns coins, XP and mission progress.
+- **More videos players choose to watch:**
+  - a free chest every 4 hours (open early or double it with a video)
+  - double a mission reward
+  - try any shop item free for one match
+  - the season-pass bonus track
+- **App-open ad** for regular players returning after 4+ hours (off until `admob.appOpenId` is set).
+- **AdMob mediation:** AppLovin and Unity adapters are included; they bid once you switch them on in AdMob.
+- **Online play:**
+  - 12 emojis and 10 quick-chat phrases (computer players react too)
+  - **Rematch** with the same friends
+  - **WhatsApp invites** that drop a new player straight into your room
+  - **referral rewards:** +300 for the friend, +500 for you
+- **Weekly leaderboard:** online and coin-table wins count; the top 3 get 5,000, 3,000 and 2,000 coins.
+- **Reminders:** at most 2 a day, 9 am to 10 pm, and they can be turned off.
+- **Hindi** across the main screens (Settings → Language).
+- **Polish:**
+  - capture clash
+  - captured pawns fly home in an arc
+  - glowing footprints behind a moving pawn
+  - a drawn trophy and fireworks on the win screen
+  - vibration on sixes
+- **Season pass (free):** 30 levels every 4 weeks, with season-only dice, frame and board, plus a video bonus track.
+- **Achievements:** 11 achievements with tiers, collected from your Profile.
+- **Snakes & Ladders:** a second game, chosen in the game setup.
+- **VIP and coin packs** (Play Billing).
+
+### Setup only you can do (for v1.8)
+1. **Database rules:** paste `database.rules.json` into Firebase console → Realtime Database → Rules. New nodes:
+   `reactions`, `referrals`, `leaderboard`. Without this, reactions, invites and the leaderboard are refused.
+2. **Play Console → Monetize → Products:**
+   - in-app products `coins_5000`, `coins_15000` and `coins_50000` (consumable)
+   - a subscription `vip_monthly`
+
+   Each button appears once its product exists.
+3. **AdMob:**
+   - create an **App open** ad unit and put its ID in `gradle.properties` as `admob.appOpenId`
+   - turn on **Mediation** for AppLovin and Unity Ads (free accounts on their sites)
+   - publish `app-ads.txt` on your website
+
 ## What's new in v1.7
 
 - **New dice, Ludo King style.** A chunky face-on dice with deep glossy pips. It hops, tumbles and spins with motion

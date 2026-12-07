@@ -51,6 +51,11 @@ android {
         buildConfigField("boolean", "HAS_FIREBASE", hasFirebase.toString())
         // Play Billing product for "Remove ads" (create it in Play Console → Monetize → In-app products).
         buildConfigField("String", "REMOVE_ADS_PRODUCT", "\"" + (prop("billing.removeAdsId") ?: "remove_ads") + "\"")
+        // Coin packs (consumable in-app products) and VIP (a monthly subscription), created in Play Console.
+        buildConfigField("String", "COINS_SMALL_PRODUCT", "\"" + (prop("billing.coinsSmallId") ?: "coins_5000") + "\"")
+        buildConfigField("String", "COINS_MEDIUM_PRODUCT", "\"" + (prop("billing.coinsMediumId") ?: "coins_15000") + "\"")
+        buildConfigField("String", "COINS_LARGE_PRODUCT", "\"" + (prop("billing.coinsLargeId") ?: "coins_50000") + "\"")
+        buildConfigField("String", "VIP_PRODUCT", "\"" + (prop("billing.vipId") ?: "vip_monthly") + "\"")
     }
 
     // Release signing: a stable keystore keeps the SHA-1 fixed, which Google and phone sign-in depend on.

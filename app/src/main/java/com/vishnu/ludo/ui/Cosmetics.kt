@@ -46,7 +46,7 @@ enum class PawnShape { PIN, DISC, CROWN, GEM, STAR, HEART }
 data class PawnStyle(val id: String, val name: String, val price: Int, val shape: PawnShape)
 
 /** Decoration around the player's own avatar (home, profile and in-game). */
-enum class FrameKind { NONE, GOLD, LAUREL, NEON, FLAME, ROYAL, DIAMOND, RAINBOW }
+enum class FrameKind { NONE, GOLD, LAUREL, NEON, FLAME, ROYAL, DIAMOND, RAINBOW, SEASON, VIP }
 
 data class AvatarFrame(val id: String, val name: String, val price: Int, val kind: FrameKind)
 
@@ -65,6 +65,8 @@ object Cosmetics {
         DiceSkin("galaxy", "Galaxy", 3000, Color(0xFFA78BFF), Color(0xFF2A0F6B), Color(0xFFFFE27A), Color(0xFF7CF7FF), Color(0xFF150640), DicePattern.STARS, glow = true, accent = Color(0xFFFFFFFF)),
         DiceSkin("lava", "Lava", 3500, Color(0xFF4A2A22), Color(0xFF140805), Color(0xFFFFA22B), Color(0xFFFFE27A), Color(0xFFFF5A1F), DicePattern.FLAMES, glow = true, accent = Color(0xFFFF5A1F)),
         DiceSkin("rainbow", "Rainbow", 4000, Color(0xFFFFFFFF), Color(0xFFEDE6FF), Color(0xFF1E1846), Color(0xFFE8292F), Color(0xFFB8B0D6), DicePattern.RAINBOW),
+        // Season pass only (price -1: not sold).
+        DiceSkin("season", "Season Champion", -1, Color(0xFFB98CFF), Color(0xFF4A1A9C), Color(0xFFFFE27A), Color(0xFFFFE27A), Color(0xFF2A0C66), DicePattern.SPARKLE, PipShape.STAR, glow = true, accent = Color(0xFFFFE9A3)),
         DiceSkin("star", "Superstar", 5000, Color(0xFF3B2A8C), Color(0xFF120A3A), Color(0xFFFFD84A), Color(0xFFFFD84A), Color(0xFFFFC83D), DicePattern.SPARKLE, PipShape.STAR, glow = true, accent = Color(0xFFFFE9A3)),
     )
 
@@ -99,6 +101,12 @@ object Cosmetics {
             listOf(Color(0xFFFFFFFF), Color(0xFFCFE3FF), Color(0xFF7E9CC9), Color(0xFFCFE3FF), Color(0xFFFFFFFF)),
             Color(0xFF3B557F), Color(0xFF26385C), Color(0xFF0A1020), Color(0xFF9CC8FF), Color.White,
         ),
+        // Season pass only.
+        BoardTheme(
+            "season", "Champion Arena", -1,
+            listOf(Color(0xFFFFF1B8), Color(0xFFFFC83D), Color(0xFF9B4DFF), Color(0xFFFFC83D), Color(0xFFFFF1B8)),
+            Color(0xFF3A1270), Color(0xFF2A0F5C), Color(0xFF0A0320), Color(0xFFFFC83D), Color(0xFFFFFDF5),
+        ),
         BoardTheme(
             "midnight", "Midnight Palace", 3500,
             listOf(Color(0xFFE9D7FF), Color(0xFF9B6BFF), Color(0xFF3A1A8C), Color(0xFFFFC83D), Color(0xFFE9D7FF)),
@@ -124,7 +132,12 @@ object Cosmetics {
         AvatarFrame("royal", "Royal Crown", 3000, FrameKind.ROYAL),
         AvatarFrame("rainbow", "Rainbow Halo", 3500, FrameKind.RAINBOW),
         AvatarFrame("diamond", "Diamond Elite", 5000, FrameKind.DIAMOND),
+        AvatarFrame("season", "Season Laurel", -1, FrameKind.SEASON),
+        AvatarFrame("vip", "VIP Crown", -1, FrameKind.VIP),
     )
+
+    /** Items that can't be bought: season pass rewards and the VIP frame. */
+    fun exclusive(price: Int): Boolean = price < 0
 
     fun diceById(id: String) = dice.firstOrNull { it.id == id } ?: dice.first()
     fun boardById(id: String) = boards.firstOrNull { it.id == id } ?: boards.first()
