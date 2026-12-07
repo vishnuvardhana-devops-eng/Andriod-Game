@@ -214,7 +214,7 @@ private fun StatusPill(state: GameState) {
         ) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(tone.base))
             Spacer(Modifier.width(8.dp))
-            Text(msg, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(Strings.message(LocalLanguage.current, msg), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -297,7 +297,7 @@ private fun WinnerOverlay(
             }
             Text(
                 when {
-                    youWon -> "YOU WIN!"
+                    youWon -> tr("YOU WIN!")
                     youPlayed -> "${champ?.name} wins"
                     else -> "${champ?.name} wins!"
                 },
@@ -359,7 +359,7 @@ private fun WinnerOverlay(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            GoldButton(playAgainLabel, onPlayAgain)
+            GoldButton(tr(playAgainLabel), onPlayAgain)
             Spacer(Modifier.height(10.dp))
             PressableButton(
                 onClick = onHome,

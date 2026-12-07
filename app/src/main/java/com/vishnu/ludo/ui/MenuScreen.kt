@@ -190,7 +190,7 @@ fun MenuScreen(
                     }
                 }
                 Text(
-                    "v${com.vishnu.ludo.BuildConfig.VERSION_NAME} · Made in India",
+                    "v${com.vishnu.ludo.BuildConfig.VERSION_NAME} · " + tr("Made in India"),
                     color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp, letterSpacing = 1.sp,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
@@ -370,8 +370,8 @@ private fun MainButtons(
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         EntranceSlide(0) {
             RoyalBanner(
-                title = "PLAY WITH FRIENDS",
-                subtitle = "Create a room · invite with a code",
+                title = tr("PLAY WITH FRIENDS"),
+                subtitle = tr("Create a room · invite with a code"),
                 icon = GameIcon.GLOBE,
                 jewel = Jewel.RUBY,
                 height = if (compact) 74.dp else 84.dp,
@@ -381,15 +381,15 @@ private fun MainButtons(
         Spacer(Modifier.height(12.dp))
         EntranceSlide(1) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoyalTile("VS COMPUTER", "Aarav, Diya, Kabir", GameIcon.ROBOT, Jewel.EMERALD, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onVsComputer)
-                RoyalTile("PASS & PLAY", "2–4 on one phone", GameIcon.PAWNS, Jewel.SAPPHIRE, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onPassAndPlay)
+                RoyalTile(tr("VS COMPUTER"), "Aarav, Diya, Kabir", GameIcon.ROBOT, Jewel.EMERALD, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onVsComputer)
+                RoyalTile(tr("PASS & PLAY"), tr("2–4 on one phone"), GameIcon.PAWNS, Jewel.SAPPHIRE, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onPassAndPlay)
             }
         }
         Spacer(Modifier.height(12.dp))
         EntranceSlide(2) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoyalPill("SHOP", GameIcon.BAG, Jewel.AMETHYST, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenShop)
-                RoyalPill("PROFILE", GameIcon.TROPHY, Jewel.AMBER, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenProfile)
+                RoyalPill(tr("SHOP"), GameIcon.BAG, Jewel.AMETHYST, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenShop)
+                RoyalPill(tr("PROFILE"), GameIcon.TROPHY, Jewel.AMBER, if (compact) 52.dp else 56.dp, Modifier.weight(1f), onClick = onOpenProfile)
             }
         }
     }
@@ -642,7 +642,7 @@ private fun Setup(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.align(Alignment.CenterStart)) { GlassIconButton(GameIcon.BACK, onBack) }
             Text(
-                if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY",
+                if (mode == GameMode.VS_COMPUTER) tr("VS COMPUTER") else tr("PASS & PLAY"),
                 color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp,
             )
         }
@@ -653,7 +653,7 @@ private fun Setup(
             TablePicker(table, onTable, level, coins ?: 0, count)
             Spacer(Modifier.height(16.dp))
         }
-        SectionLabel("Game mode")
+        SectionLabel(tr("Game mode"))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Ruleset.entries.forEach { r ->
                 val selected = r == ruleset
@@ -673,9 +673,9 @@ private fun Setup(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(if (r == Ruleset.CLASSIC) "👑" else "⚡", fontSize = 22.sp)
-                    Text(r.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Text(tr(r.title), color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
                     Text(
-                        r.tagline,
+                        tr(r.tagline),
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 11.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -686,7 +686,7 @@ private fun Setup(
         }
 
         Spacer(Modifier.height(16.dp))
-        SectionLabel("Players")
+        SectionLabel(tr("Players"))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (n in 2..4) {
                 val selected = n == count
@@ -704,7 +704,7 @@ private fun Setup(
         }
         if (mode == GameMode.VS_COMPUTER) {
             Spacer(Modifier.height(16.dp))
-            SectionLabel("Your colour")
+            SectionLabel(tr("Your colour"))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (c in PlayerColor.entries) {
                     val tone = Palette.of(c)
@@ -739,7 +739,7 @@ private fun Setup(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Back to home",
+            tr("Back to home"),
             color = Color.White.copy(alpha = 0.8f),
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onBack).padding(horizontal = 18.dp, vertical = 8.dp),
         )

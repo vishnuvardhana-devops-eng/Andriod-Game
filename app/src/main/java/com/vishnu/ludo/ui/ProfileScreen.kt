@@ -124,7 +124,7 @@ fun ProfileScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon("←", back)
                 Spacer(Modifier.weight(1f))
-                Text("MY PROFILE", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 2.sp)
+                Text(tr("MY PROFILE"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.size(40.dp))
             }
@@ -136,7 +136,7 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(14.dp))
             Text(
-                "✏️  EDIT AVATAR",
+                "✏️  " + tr("EDIT AVATAR"),
                 color = Palette.ink,
                 fontWeight = FontWeight.Black,
                 fontSize = 14.sp,
@@ -227,7 +227,7 @@ fun ProfileScreen(
                 Card {
                     CardTitle(tr("Invite friends"))
                     Text(
-                        "Each friend who joins with your link gets 300 coins, and you get 500.",
+                        tr("Each friend who joins with your link gets 300 coins, and you get 500."),
                         color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp,
                     )
                     if (friendsJoined > 0) Text("🎉 $friendsJoined friends joined so far", color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
@@ -237,7 +237,7 @@ fun ProfileScreen(
                         depth = Palette.green.dark,
                         face = Brush.verticalGradient(listOf(Palette.green.light, Palette.green.base)),
                         height = 52.dp,
-                    ) { Text("💬  INVITE ON WHATSAPP", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+                    ) { Text(tr("💬  INVITE ON WHATSAPP"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp) }
                 }
             }
             if (adsRemoved || removeAdsPrice != null) {

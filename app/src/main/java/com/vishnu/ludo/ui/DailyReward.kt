@@ -70,8 +70,8 @@ fun DailyRewardDialog(economy: EconomyStore, onClose: () -> Unit) {
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("DAILY REWARD", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 22.sp, letterSpacing = 2.sp)
-            Text("Come back every day · Day 7 is the big chest!", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            Text(tr("DAILY REWARD"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 22.sp, letterSpacing = 2.sp)
+            Text(tr("Come back every day · Day 7 is the big chest!"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
             Spacer(Modifier.height(16.dp))
 
             val today = state.dayIndex
@@ -94,7 +94,7 @@ fun DailyRewardDialog(economy: EconomyStore, onClose: () -> Unit) {
                 }
                 state.available -> GoldButton("CLAIM ${formatCoins(state.coins)}") { claimed = economy.claimDaily() }
                 else -> {
-                    Text("Today's reward is collected.\nSee you tomorrow!", color = Color.White, textAlign = TextAlign.Center, fontSize = 15.sp)
+                    Text(tr("Today's reward is collected.\nSee you tomorrow!"), color = Color.White, textAlign = TextAlign.Center, fontSize = 15.sp)
                     Spacer(Modifier.height(12.dp))
                     GoldButton("OK", onClose)
                 }
@@ -123,7 +123,7 @@ private fun DayTile(index: Int, coins: Int, isToday: Boolean, done: Boolean, big
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("DAY ${index + 1}", fontSize = 10.sp, fontWeight = FontWeight.Black, color = if (isToday) Palette.ink else Color.White.copy(alpha = 0.8f))
+        Text(tr("DAY {0}", index + 1), fontSize = 10.sp, fontWeight = FontWeight.Black, color = if (isToday) Palette.ink else Color.White.copy(alpha = 0.8f))
         Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             if (big) Text("🎁", fontSize = 30.sp) else Coin(if (isToday) 28.dp else 24.dp)
             if (done) Text("✓", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)

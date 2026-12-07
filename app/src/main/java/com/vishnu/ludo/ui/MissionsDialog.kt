@@ -200,8 +200,8 @@ private fun MissionCard(st: EconomyStore.MissionStatus, onClaim: () -> Unit) {
         ) { Text(m.kind.emoji(), fontSize = 22.sp) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            FitText(m.title, style = TextStyle(color = Color.White, fontWeight = FontWeight.Black), maxSize = 15.sp, minSize = 11.sp)
-            Text(m.hint, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(Strings.missionTitle(LocalLanguage.current, m), style = TextStyle(color = Color.White, fontWeight = FontWeight.Black), maxSize = 15.sp, minSize = 11.sp)
+            Text(tr(m.hint), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
             Box(
                 Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)),
@@ -227,14 +227,14 @@ private fun MissionCard(st: EconomyStore.MissionStatus, onClaim: () -> Unit) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF1EA84B)), contentAlignment = Alignment.Center) {
                         Text("✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
                     }
-                    Text("DONE", color = Color(0xFF8BF0A9), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text(tr("DONE"), color = Color(0xFF8BF0A9), fontSize = 10.sp, fontWeight = FontWeight.Black)
                 }
                 st.claimable -> {
                     val pulse by rememberInfiniteTransition(label = "claim").animateFloat(
                         1f, 1.08f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "p",
                     )
                     Box(Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse }) {
-                        SmallButton("CLAIM", m.reward, onClaim)
+                        SmallButton(tr("CLAIM"), m.reward, onClaim)
                     }
                 }
                 else -> Row(
@@ -295,7 +295,7 @@ private fun ChestPanel(done: Int, total: Int, ready: Boolean, opened: Boolean, o
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (opened) "Chest opened!" else "BONUS CHEST", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text(if (opened) tr("Chest opened!") else tr("BONUS CHEST"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
             Text(
                 if (opened) "Come back tomorrow for new missions" else "Collect all $total missions to open it",
                 color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp,
@@ -311,7 +311,7 @@ private fun ChestPanel(done: Int, total: Int, ready: Boolean, opened: Boolean, o
             }
         }
         Spacer(Modifier.width(8.dp))
-        if (ready) SmallButton("OPEN", Missions.CHEST_REWARD, onOpen)
+        if (ready) SmallButton(tr("OPEN"), Missions.CHEST_REWARD, onOpen)
         else if (!opened) Row(verticalAlignment = Alignment.CenterVertically) {
             Coin(18.dp)
             Spacer(Modifier.width(4.dp))

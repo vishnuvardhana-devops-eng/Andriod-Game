@@ -112,5 +112,107 @@ object Strings {
         "ACHIEVEMENTS" to "उपलब्धियां",
         "Invite friends" to "दोस्तों को बुलाएं",
         "Saving your progress…" to "आपकी प्रगति सेव हो रही है…",
+        "Game mode" to "खेल का तरीका",
+        "Back to home" to "होम पर वापस",
+        "All 4 pawns home · needs a 6 to unlock" to "चारों गोटियां घर · खोलने के लिए 6 चाहिए",
+        "Pawns start unlocked · first 2 home wins" to "गोटियां खुली · पहले 2 घर पहुँचाए वो जीते",
+        "PLAY AGAIN" to "फिर खेलें",
+        "REMATCH" to "दोबारा मैच",
+        "DAILY REWARD" to "रोज़ का इनाम",
+        "Come back every day · Day 7 is the big chest!" to "रोज़ आएं · 7वें दिन बड़ा संदूक!",
+        "Today's reward is collected.\nSee you tomorrow!" to "आज का इनाम मिल गया।\nकल मिलते हैं!",
+        "DAY {0}" to "दिन {0}",
+        "Win up to 1,000 coins every day" to "रोज़ 1,000 सिक्के तक जीतें",
+        "WATCH VIDEO · SPIN AGAIN" to "वीडियो देखें · फिर स्पिन करें",
+        "Free spin in" to "मुफ़्त स्पिन",
+        "✓ Trying it next match" to "✓ अगले मैच में आज़माएं",
+        "💬  INVITE ON WHATSAPP" to "💬  WhatsApp पर बुलाएं",
+        "Each friend who joins with your link gets 300 coins, and you get 500." to "आपके लिंक से जुड़ने वाले हर दोस्त को 300 सिक्के, और आपको 500।",
+        "Chest opened!" to "संदूक खुल गया!",
+        // Mission hints
+        "Any mode counts" to "कोई भी मोड चलेगा",
+        "Vs computer or online" to "कंप्यूटर या ऑनलाइन",
+        "Knock rivals back to base" to "विरोधियों को वापस भेजें",
+        "Every pawn that reaches home" to "घर पहुँचने वाली हर गोटी",
+        "Choose ⚡ Quick in the setup" to "सेटअप में ⚡ क्विक चुनें",
+        "Pick 4 players" to "4 खिलाड़ी चुनें",
+        "Create or join a room" to "रूम बनाएं या जुड़ें",
+        "Podium finishes in 3–4 player games" to "3–4 खिलाड़ियों के खेल में टॉप 2",
+        "Sixes you roll in any match" to "किसी भी मैच में आपके छक्के",
+        "None of your pawns captured" to "आपकी कोई गोटी न कटे",
+        "Hunt them down in one game" to "एक ही खेल में काटें",
+        "Choose 👑 Classic in the setup" to "सेटअप में 👑 क्लासिक चुनें",
+        "Short games, fast coins" to "छोटे खेल, जल्दी सिक्के",
+        "A loss starts the count again" to "हारने पर गिनती फिर से",
+        "Free spin on the home screen" to "होम पर मुफ़्त स्पिन",
+        "Dice, boards, pawns or frames" to "पासे, बोर्ड, गोटियां या फ़्रेम",
+        // Reactions
+        "Well played!" to "बहुत बढ़िया!",
+        "Hurry up!" to "जल्दी करो!",
+        "Nice move" to "अच्छी चाल",
+        "Oops!" to "उफ़!",
+        "Good luck" to "शुभकामनाएं",
+        "Not again!" to "फिर से नहीं!",
+        "Thank you" to "धन्यवाद",
+        "Wow!" to "वाह!",
+        "Revenge time 😈" to "बदला लूंगा 😈",
+        "One more game?" to "एक और खेल?",
+        // Tables
+        "Bronze" to "ब्रॉन्ज़",
+        "Silver" to "सिल्वर",
+        "Gold" to "गोल्ड",
+        "Diamond" to "डायमंड",
+        "Royal" to "रॉयल",
     )
+
+    /** Translates the game's status line ("Rolled 4 · tap a token", "Aarav is thinking…", …). */
+    fun message(lang: String, msg: String): String {
+        if (lang != "hi") return msg
+        HI[msg]?.let { return it }
+        for ((pattern, template) in HI_MESSAGES) {
+            val m = pattern.matchEntire(msg) ?: continue
+            var out = template
+            m.groupValues.drop(1).forEachIndexed { i, g -> out = out.replace("{$i}", g) }
+            return out
+        }
+        return msg
+    }
+
+    private val HI_MESSAGES: List<Pair<Regex, String>> = listOf(
+        Regex("(.+)'s turn · tap the dice") to "{0} की बारी · पासा दबाएं",
+        Regex("(.+) is thinking…") to "{0} सोच रहा है…",
+        Regex("Three 6s! (.+) loses the turn") to "तीन छक्के! {0} की बारी गई",
+        Regex("(.+) rolled (\\d) · no moves") to "{0} ने {1} फेंका · कोई चाल नहीं",
+        Regex("(.+) rolled (\\d)") to "{0} ने {1} फेंका",
+        Regex("Rolled (\\d) · tap a token") to "{0} आया · गोटी दबाएं",
+        Regex("You win!") to "आप जीते!",
+        Regex("(.+) wins!") to "{0} जीता!",
+        Regex("Captured! (.+) rolls again") to "कट गई! {0} फिर फेंकेगा",
+        Regex("Token home! (.+) rolls again") to "गोटी घर पहुँची! {0} फिर फेंकेगा",
+        Regex("Six! (.+) rolls again") to "छक्का! {0} फिर फेंकेगा",
+    )
+
+    /** A mission's title in [lang]. */
+    fun missionTitle(lang: String, m: com.vishnu.ludo.game.Missions.Mission): String {
+        if (lang != "hi") return m.title
+        val n = m.target
+        return when (m.kind) {
+            com.vishnu.ludo.game.Missions.Kind.PLAY -> "$n मैच खेलें"
+            com.vishnu.ludo.game.Missions.Kind.WIN -> if (n == 1) "एक मैच जीतें" else "$n मैच जीतें"
+            com.vishnu.ludo.game.Missions.Kind.CAPTURE -> "$n गोटियां काटें"
+            com.vishnu.ludo.game.Missions.Kind.PAWNS_HOME -> "$n गोटियां घर पहुँचाएं"
+            com.vishnu.ludo.game.Missions.Kind.WIN_QUICK -> "एक क्विक मैच जीतें"
+            com.vishnu.ludo.game.Missions.Kind.WIN_BIG_TABLE -> "4 खिलाड़ियों का मैच जीतें"
+            com.vishnu.ludo.game.Missions.Kind.PLAY_ONLINE -> "दोस्तों के साथ एक मैच खेलें"
+            com.vishnu.ludo.game.Missions.Kind.TOP_TWO -> "$n बार पहले या दूसरे आएं"
+            com.vishnu.ludo.game.Missions.Kind.ROLL_SIXES -> "$n छक्के फेंकें"
+            com.vishnu.ludo.game.Missions.Kind.FLAWLESS_WIN -> "बिना गोटी कटे जीतें"
+            com.vishnu.ludo.game.Missions.Kind.BIG_CAPTURE -> "एक मैच में $n गोटियां काटें"
+            com.vishnu.ludo.game.Missions.Kind.WIN_CLASSIC -> "एक क्लासिक मैच जीतें"
+            com.vishnu.ludo.game.Missions.Kind.PLAY_QUICK -> "$n क्विक मैच खेलें"
+            com.vishnu.ludo.game.Missions.Kind.WIN_STREAK -> "लगातार $n मैच जीतें"
+            com.vishnu.ludo.game.Missions.Kind.LUCKY_SPIN -> "लकी व्हील घुमाएं"
+            com.vishnu.ludo.game.Missions.Kind.SHOP_BUY -> "दुकान से कुछ खरीदें"
+        }
+    }
 }

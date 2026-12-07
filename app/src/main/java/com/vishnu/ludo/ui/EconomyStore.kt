@@ -49,6 +49,19 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     private var missionClaimed = BooleanArray(Missions.PER_DAY)
     private var chestClaimed = false
 
+    /** The last weekly leaderboard whose prize was paid (so it is paid once). */
+    var lastPrizeWeek by mutableStateOf("")
+        private set
+
+    /** Pays a weekly leaderboard prize once per week. */
+    fun payWeeklyPrize(week: String, coins: Int): Boolean {
+        if (week == lastPrizeWeek || coins <= 0) return false
+        lastPrizeWeek = week
+        prefs.edit().putString("lastPrizeWeek", week).apply()
+        add(coins)
+        return true
+    }
+
     /** Friends who joined through this player's invites and have already been paid for. */
     var referralsPaid by mutableStateOf(0)
         private set
@@ -109,6 +122,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         chestClaimed = prefs.getBoolean("chestClaimed", false)
         freeChestAt = prefs.getLong("freeChestAt", 0L)
         referralsPaid = prefs.getInt("referralsPaid", 0)
+        lastPrizeWeek = prefs.getString("lastPrizeWeek", "")!!
     }
 
     // ---------------------------------------------------------------- Free chest
@@ -300,6 +314,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         chestClaimed = false
         freeChestAt = 0L
         referralsPaid = 0
+        lastPrizeWeek = ""
         trial = null
         dailyVersion++
         extrasVersion++
@@ -431,6 +446,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         "chestClaimed" to chestClaimed,
         "freeChestAt" to freeChestAt,
         "referralsPaid" to referralsPaid,
+        "lastPrizeWeek" to lastPrizeWeek,
     )
 
     /** Replaces the local wallet with a saved one (without triggering [onChanged]). */
@@ -462,7 +478,8 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
         chestClaimed = m["chestClaimed"] as? Boolean ?: false
         freeChestAt = (m["freeChestAt"] as? Number)?.toLong() ?: 0L
         referralsPaid = (m["referralsPaid"] as? Number)?.toInt() ?: 0
-        prefs.edit().putLong("freeChestAt", freeChestAt).putInt("referralsPaid", referralsPaid).apply()
+        lastPrizeWeek = m["lastPrizeWeek"] as? String ?: ""
+        prefs.edit().putLong("freeChestAt", freeChestAt).putInt("referralsPaid", referralsPaid).putString("lastPrizeWeek", lastPrizeWeek).apply()
         saveExtras()
         prefs.edit()
             .putBoolean("welcomed", true)

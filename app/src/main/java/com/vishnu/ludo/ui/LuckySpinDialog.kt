@@ -156,14 +156,14 @@ fun LuckySpinDialog(
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "LUCKY SPIN",
+                        tr("LUCKY SPIN"),
                         style = TextStyle(
                             brush = Brush.verticalGradient(listOf(Color(0xFFFFF6D0), Palette.gold, Palette.goldDark)),
                             fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp,
                             shadow = Shadow(Color(0xAA1A0A40), Offset(0f, 4f), 2f),
                         ),
                     )
-                    Text("Win up to 1,000 coins every day", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                    Text(tr("Win up to 1,000 coins every day"), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
                 if (!spinning) {
                     Box(Modifier.align(Alignment.TopEnd)) { CloseButton(onClose) }
@@ -184,9 +184,9 @@ fun LuckySpinDialog(
             Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
                 when {
                     showPrize && prize != null -> PrizeBanner(prize)
-                    spinning -> Text("Good luck!", color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    spinning -> Text(tr("Good luck!"), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     else -> Text(
-                        if (state.freeAvailable) "Your free spin is ready!" else "Free spin used today",
+                        if (state.freeAvailable) tr("Your free spin is ready!") else tr("Free spin used today"),
                         color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -194,7 +194,7 @@ fun LuckySpinDialog(
             Spacer(Modifier.height(8.dp))
             when {
                 spinning -> Spacer(Modifier.height(60.dp))
-                state.freeAvailable -> GoldButton("SPIN FREE") { start(free = true) }
+                state.freeAvailable -> GoldButton(tr("SPIN FREE")) { start(free = true) }
                 state.adSpinsLeft > 0 && onWatchAd != null -> {
                     PressableButton(
                         onClick = { onWatchAd { start(free = false) } },
@@ -206,21 +206,21 @@ fun LuckySpinDialog(
                             GameIconView(GameIcon.VIDEO, 22.dp)
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                Text("WATCH VIDEO · SPIN AGAIN", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                Text(tr("WATCH VIDEO · SPIN AGAIN"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                                 Text("${state.adSpinsLeft} bonus ${if (state.adSpinsLeft == 1) "spin" else "spins"} left today", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
                             }
                         }
                     }
                 }
                 else -> {
-                    NextResetText("Next free spin in")
+                    NextResetText(tr("Next free spin in"))
                     Spacer(Modifier.height(10.dp))
                     GoldButton("OK", onClose)
                 }
             }
             if (!spinning && state.freeAvailable.not() && state.adSpinsLeft > 0 && onWatchAd != null) {
                 Spacer(Modifier.height(8.dp))
-                NextResetText("Free spin in")
+                NextResetText(tr("Free spin in"))
             }
         }
     }
@@ -338,7 +338,7 @@ private fun Hub(enabled: Boolean, size: androidx.compose.ui.unit.Dp, onClick: ()
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text("SPIN", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.22f).sp, style = TextStyle(shadow = Shadow(Color(0xFF6E0629), Offset(0f, 3f), 0f)))
+        Text(tr("SPIN"), color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.22f).sp, style = TextStyle(shadow = Shadow(Color(0xFF6E0629), Offset(0f, 3f), 0f)))
     }
 }
 

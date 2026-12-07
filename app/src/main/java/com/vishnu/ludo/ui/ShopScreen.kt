@@ -73,7 +73,7 @@ fun ShopScreen(economy: EconomyStore, onBack: () -> Unit, onFx: (Fx) -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon("←", onBack)
                 Spacer(Modifier.weight(1f))
-                Text("SHOP", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 3.sp)
+                Text(tr("SHOP"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 3.sp)
                 Spacer(Modifier.weight(1f))
                 CoinPill(economy.coins)
             }
@@ -337,7 +337,7 @@ private fun ItemCard(
         }
         if (!owned) {
             if (trying) {
-                Text("✓ Trying it next match", color = Color(0xFF8BF0A9), fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
+                Text(tr("✓ Trying it next match"), color = Color(0xFF8BF0A9), fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
             } else if (onTry != null) {
                 Row(
                     Modifier

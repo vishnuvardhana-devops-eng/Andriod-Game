@@ -185,7 +185,7 @@ fun PlayerPanel(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             diceBox()
             Text(
-                "TAP",
+                tr("TAP"),
                 color = Palette.gold.copy(alpha = if (canRoll && !rolling) 1f else 0f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,

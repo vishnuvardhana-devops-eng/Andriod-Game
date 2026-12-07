@@ -147,6 +147,22 @@ class ScreenshotTest {
     @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun homeSmall() = home("home_small")
 
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun homeHindi() {
+        val profile = ProfileStore(ctx()).apply { updateName("Vishnu") }
+        val economy = EconomyStore(ctx())
+        shoot("home_hindi") {
+            androidx.compose.runtime.CompositionLocalProvider(LocalLanguage provides "hi") {
+                Box {
+                    MenuScreen(profile, true, {}, {}, economy, freeCoins = 100, onOpenSeason = {}, seasonBadge = 1, onOpenSettings = {}, onOpenLeaderboard = {}) { _, _, _, _ -> }
+                }
+            }
+        }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun leaderboardAndLevel() = shoot("level_up") { LevelUpDialog(6, 400) {} }
+
     @Config(sdk = [34], qualifiers = "w411dp-h731dp-xxhdpi")
     @Test fun homeMedium() = home("home_medium")
 

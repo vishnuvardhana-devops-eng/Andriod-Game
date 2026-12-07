@@ -142,6 +142,8 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     // Reads the invite (room code and who invited) from the Play Store link a new player installed from.
     implementation(libs.installreferrer)
+    // Local reminders (free spin, chest, missions) a few times a day at most.
+    implementation(libs.androidx.work)
     implementation(libs.androidx.core.splashscreen)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)

@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var billing: Billing
     private var cloud: CloudSave? = null
     private lateinit var invites: com.vishnu.ludo.online.Invites
+    private var leaderboard: com.vishnu.ludo.online.Leaderboard? = null
 
     /** A level reached that hasn't been celebrated yet (shown back on the home screen). */
     private var levelUp by mutableStateOf<Int?>(null)
@@ -88,6 +89,20 @@ class MainActivity : ComponentActivity() {
         Track.event("level_up", "level" to now)
     }
 
+    private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) settings.updateNotifications(false)
+    }
+
+    /** Asks for the notification permission (Android 13+) once, at a moment that makes sense to the player. */
+    private fun askForNotifications(force: Boolean = false) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        if (!force && prefs.getBoolean("askedNotifications", false)) return
+        prefs.edit().putBoolean("askedNotifications", true).apply()
+        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     /** A "watch a video for X" action for [placement], or null when videos can't be shown right now. */
     private fun rewarded(placement: String): ((onGranted: () -> Unit) -> Unit)? =
         if (ads.canShowAds) ({ granted -> ads.showRewarded(this, daily = false, placement = placement) { granted() } }) else null
@@ -97,6 +112,11 @@ class MainActivity : ComponentActivity() {
         economy.add(it.coins.total)
         missionToast(economy.recordMatch(it))
         levelled(gained)
+        // Wins online and at coin tables count on the weekly leaderboard.
+        val uid = auth.user?.uid
+        if (it.won && (it.online || it.entry > 0) && uid != null) {
+            lifecycleScope.launch { leaderboard?.recordWin(uid, profile.name, profile.avatar) }
+        }
         ads.onMatchFinished()
         Track.event("match_finished", "mode" to mode, "rank" to it.rank, "players" to it.players, "ruleset" to it.ruleset.name, "entry" to it.entry)
     }
@@ -124,10 +144,14 @@ class MainActivity : ComponentActivity() {
             ads.onMatchFinished()
             Track.event("match_finished", "mode" to "pass_and_play")
         }
+        Reminders.schedule(this)
         invites = com.vishnu.ludo.online.Invites(this)
         lifecycleScope.launch { runCatching { invites.readInstallReferrer() } }
         auth = AuthManager(this)
-        if (auth.available) cloud = CloudSave(this, profile, economy)
+        if (auth.available) {
+            cloud = CloudSave(this, profile, economy)
+            leaderboard = com.vishnu.ludo.online.Leaderboard()
+        }
         onlineVm.onMatchFinished = { matchFinished(it, "online") }
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
 
@@ -161,6 +185,13 @@ class MainActivity : ComponentActivity() {
                     val paid = economy.payReferrals(n, com.vishnu.ludo.online.Invites.INVITER_REWARD, com.vishnu.ludo.online.Invites.MAX_PAID_REFERRALS)
                     if (paid > 0) Toast.makeText(this@MainActivity, "🎉 Friends joined with your invite! +$paid coins", Toast.LENGTH_LONG).show()
                 }
+                // Last week's top 3 get their prize once.
+                leaderboard?.top(com.vishnu.ludo.online.Leaderboard.lastWeekKey(), 3)?.let { top ->
+                    val place = top.indexOfFirst { e -> e.uid == u.uid }
+                    if (place >= 0 && economy.payWeeklyPrize(com.vishnu.ludo.online.Leaderboard.lastWeekKey(), com.vishnu.ludo.online.Leaderboard.PRIZES[place])) {
+                        Toast.makeText(this@MainActivity, "🏆 You finished #${place + 1} on last week's leaderboard! +${com.vishnu.ludo.online.Leaderboard.PRIZES[place]} coins", Toast.LENGTH_LONG).show()
+                    }
+                }
                 invites.consumeRoom()?.let { code -> onlineVm.pendingCode = code; showOnline = true }
             }
             // Pop the daily calendar automatically once per launch when a reward is waiting.
@@ -169,6 +200,7 @@ class MainActivity : ComponentActivity() {
             var signingOut by remember { mutableStateOf(false) }
             var showMissions by rememberSaveable { mutableStateOf(false) }
             var showChest by rememberSaveable { mutableStateOf(false) }
+            var showBoard by rememberSaveable { mutableStateOf(false) }
             val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
@@ -188,7 +220,11 @@ class MainActivity : ComponentActivity() {
             // Between-matches ad: only when leaving a finished game (vs computer, or an online room).
             var prevScreen by remember { mutableStateOf(screen) }
             LaunchedEffect(screen) {
-                if (prevScreen == Screen.GAME && screen == Screen.MENU) ads.maybeShowInterstitial(this@MainActivity)
+                if (prevScreen == Screen.GAME && screen == Screen.MENU) {
+                    ads.maybeShowInterstitial(this@MainActivity)
+                    // After the first match is a natural moment to ask about reminders.
+                    if (settings.notifications && profile.stats.played + 0 >= 1) askForNotifications()
+                }
                 prevScreen = screen
             }
             val inRoom = onlineVm.room != null
@@ -256,6 +292,7 @@ class MainActivity : ComponentActivity() {
                             onOpenMissions = { showMissions = true; Track.event("open_missions") },
                             onOpenSettings = { showSettings = true },
                             onOpenChest = { showChest = true; Track.event("open_free_chest") },
+                            onOpenLeaderboard = if (leaderboard != null && auth.user != null) ({ showBoard = true; Track.event("open_leaderboard") }) else null,
                             bottomBar = if (ads.showBanner) ({ AdBanner() }) else null,
                         ) { mode, players, ruleset, table ->
                             showProfile = false
@@ -366,8 +403,14 @@ class MainActivity : ComponentActivity() {
                 if (showChest && screen == Screen.MENU) {
                     com.vishnu.ludo.ui.FreeChestDialog(economy, onClose = { showChest = false }, onFx = sound::play, onWatchAd = rewarded("free_chest"))
                 }
+                if (showBoard && screen == Screen.MENU) {
+                    leaderboard?.let { com.vishnu.ludo.ui.LeaderboardDialog(it, auth.user?.uid) { showBoard = false } }
+                }
                 if (showSettings && screen == Screen.MENU) {
-                    com.vishnu.ludo.ui.SettingsDialog(settings, onClose = { showSettings = false })
+                    com.vishnu.ludo.ui.SettingsDialog(settings, onClose = { showSettings = false }, onNotifications = { on ->
+                        settings.updateNotifications(on)
+                        if (on) askForNotifications(force = true)
+                    })
                 }
                 if (signingOut) com.vishnu.ludo.ui.BusyOverlay(com.vishnu.ludo.ui.tr("Saving your progress…"))
               }
@@ -409,6 +452,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ads.onBackground()
+        Reminders.markUsed(this)
     }
 
     override fun onDestroy() {
