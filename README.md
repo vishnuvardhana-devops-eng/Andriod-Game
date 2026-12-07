@@ -27,9 +27,10 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 
 ## What's new in v1.10
 
-| New icon | Season Gold Pass | Try free for a match | Profile |
-|---|---|---|---|
-| ![Icon](docs/icon-512.png) | ![Season](docs/screenshots/season.png) | ![Trial](docs/screenshots/shop_trial.png) | ![Profile](docs/screenshots/profile.png) |
+<p align="center"><img src="docs/store/feature-graphic-1024x500.png" width="600" alt="New icon and feature graphic"></p>
+
+(The screenshot tests `shopTrial`, `findingPlayers`, `seasonPass` and `profile` render the new screens:
+`./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'`.)
 
 - **New app icon:** a big glossy red pawn with a gold crown and a 3D dice, on a glowing purple sunburst ringed by the
   four Ludo colours. Store icon and feature graphic regenerated (`tools/icon/gen.py`, `tools/icon/feature.py`).
