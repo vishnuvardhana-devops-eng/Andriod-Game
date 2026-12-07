@@ -39,24 +39,22 @@ def star4(cx, cy, r):
     return (f"M{cx},{cy-r} Q{cx+k*0.35},{cy-k*0.35} {cx+r},{cy} Q{cx+k*0.35},{cy+k*0.35} {cx},{cy+r} "
             f"Q{cx-k*0.35},{cy+k*0.35} {cx-r},{cy} Q{cx-k*0.35},{cy-k*0.35} {cx},{cy-r} Z")
 
+def heart(cx, cy, r):
+    return (f"M{cx},{cy+r*0.9} C{cx-r*1.6},{cy-r*0.1} {cx-r*0.9},{cy-r*1.3} {cx},{cy-r*0.45} "
+            f"C{cx+r*0.9},{cy-r*1.3} {cx+r*1.6},{cy-r*0.1} {cx},{cy+r*0.9} Z")
+
 def background():
     L = Layer()
-    # Deep royal purple with a bright magenta-violet glow behind the hero.
-    L.add(rect_path(0,0,108,108), ("rad",54,50,62,[(0,"#B04DFF"),(0.45,"#6A1FE0"),(1,"#22075E")]))
-    # Sun rays from the centre.
-    n = 18
-    for i in range(n):
-        a0 = 360*i/n; a1 = a0 + 360/n/2
-        t0, t1 = math.radians(a0), math.radians(a1)
-        L.add(f"M54,52 L{54+90*math.cos(t0):.2f},{52+90*math.sin(t0):.2f} L{54+90*math.cos(t1):.2f},{52+90*math.sin(t1):.2f} Z", "#FFFFFF", 0.07)
-    # The four Ludo colours as a glowing ring: says "Ludo" at a glance.
-    cols = [RED, GREEN, YEL, BLUE]
-    for i,(a,b) in enumerate(cols):
-        a0 = 180 + 90*i + 3; a1 = a0 + 84
-        L.add(ring_segment(54,54,31.5,35.5,a0,a1), "#000000", 0.22)
-        L.add(ring_segment(54,53,31.5,35.5,a0,a1), lin(54-36,53-36,54+36,53+36,a,b))
-    # Soft inner glow disc.
-    L.add(circle_path(54,53,30), ("rad",54,44,32,[(0,"#FFFFFF44"),(1,"#FFFFFF00")]))
+    # A bright, happy Ludo board: the four home colours in the corners, a white centre.
+    quads = [(0,0,"#FF6B6B","#E8293A"), (54,0,"#5EE38A","#1EA84B"), (54,54,"#FFE066","#F5B800"), (0,54,"#5AB0FF","#1C7FE3")]
+    for (x,y,a,b) in quads:
+        L.add(rect_path(x,y,54,54), ("rad", x+27, y+27, 50, [(0,a),(1,b)]))
+    # Soft white path cross, like the board's track.
+    L.add(rect_path(44,0,20,108), "#FFFFFF", 0.35)
+    L.add(rect_path(0,44,108,20), "#FFFFFF", 0.35)
+    # Big glowing centre disc for the mascot.
+    L.add(circle_path(54,55,31), "#000000", 0.12)
+    L.add(circle_path(54,54,31), ("rad",54,46,34,[(0,"#FFFFFF"),(0.75,"#FFF6E0"),(1,"#FFE3B0")]))
     return L
 
 def dice(L, cx, cy, s):
@@ -69,38 +67,51 @@ def dice(L, cx, cy, s):
     for (px,py) in [(0.27,0.27),(0.73,0.27),(0.5,0.5),(0.27,0.73),(0.73,0.73)]:
         L.add(circle_path(x+px*s, y+py*s, r), ("rad", x+px*s-r*0.35, y+py*s-r*0.35, r*1.5, [(0,"#FF7A7A"),(1,"#B00E1E")]))
 
-def pawn(L, cx, base, h, cols=("#FF7A7F","#E8293A","#8E0A1C")):
-    """A glossy 3D Ludo pawn; base is the y of its foot, h its height."""
-    light, mid, dark = cols
-    w = h*0.78
+def mascot(L, cx, cy, col=("#FF8A8A","#F0303F","#A30B1E"), face=True):
+    """Ludo Masti's mascot: a chubby, smiling red pawn with a crown. cy is the head centre."""
+    light, mid, dark = col
+    hr = 13.5
+    base = cy + 34
     # Ground shadow.
-    L.add(ellipse_path(cx+1, base+1.2, w*0.62, h*0.1), "#12053A", 0.45)
-    # Foot.
-    L.add(ellipse_path(cx, base-h*0.04, w*0.55, h*0.11), lin(cx-w/2,base,cx+w/2,base,dark,mid))
-    # Body: a bell from the foot up to the collar.
-    top = base - h*0.62
-    bx = w*0.5
-    d = (f"M{cx-bx},{base-h*0.05} C{cx-bx},{base-h*0.3} {cx-w*0.16},{top+h*0.18} {cx-w*0.14},{top} "
-         f"L{cx+w*0.14},{top} C{cx+w*0.16},{top+h*0.18} {cx+bx},{base-h*0.3} {cx+bx},{base-h*0.05} "
-         f"A{bx},{h*0.1} 0 0 1 {cx-bx},{base-h*0.05} Z")
-    L.add(d, lin(cx-bx,top,cx+bx,base,light,dark))
+    L.add(ellipse_path(cx, base+0.8, 17, 3.2), "#5A2A00", 0.25)
+    # Body (a soft round bell).
+    d = (f"M{cx-16},{base-2} C{cx-17},{base-14} {cx-9},{cy+12} {cx-6},{cy+9} L{cx+6},{cy+9} "
+         f"C{cx+9},{cy+12} {cx+17},{base-14} {cx+16},{base-2} C{cx+10},{base+2.5} {cx-10},{base+2.5} {cx-16},{base-2} Z")
+    L.add(d, ("rad", cx-6, cy+16, 26, [(0,light),(0.55,mid),(1,dark)]))
+    L.add(f"M{cx-11},{base-5} C{cx-12},{base-13} {cx-7},{cy+15} {cx-4},{cy+13} C{cx-6},{cy+18} {cx-8},{base-12} {cx-8},{base-5} Z", "#FFFFFF", 0.35)
     # Collar.
-    L.add(ellipse_path(cx, top+h*0.01, w*0.3, h*0.06), lin(cx-w*0.3,top,cx+w*0.3,top,mid,dark))
+    L.add(ellipse_path(cx, cy+10.5, 9, 2.6), lin(cx-9,cy,cx+9,cy,mid,dark))
     # Head.
-    hr = h*0.22
-    hy = top - hr*0.78
-    L.add(circle_path(cx, hy, hr), ("rad", cx-hr*0.4, hy-hr*0.45, hr*1.6, [(0,light),(0.55,mid),(1,dark)]))
-    # Gloss.
-    L.add(ellipse_path(cx-hr*0.35, hy-hr*0.4, hr*0.38, hr*0.24), "#FFFFFF", 0.7)
-    L.add(f"M{cx-bx*0.62},{base-h*0.12} C{cx-bx*0.6},{base-h*0.32} {cx-w*0.2},{top+h*0.2} {cx-w*0.1},{top+h*0.06} "
-          f"C{cx-w*0.14},{top+h*0.24} {cx-bx*0.42},{base-h*0.3} {cx-bx*0.42},{base-h*0.12} Z", "#FFFFFF", 0.4)
-    return hy - hr
+    L.add(circle_path(cx, cy, hr), ("rad", cx-4, cy-5, hr*1.5, [(0,light),(0.6,mid),(1,dark)]))
+    L.add(ellipse_path(cx-6, cy-7, 4.2, 2.4), "#FFFFFF", 0.55)
+    if face:
+        # Big sparkly eyes.
+        for ex in (cx-5, cx+5):
+            L.add(ellipse_path(ex, cy+0.5, 3.1, 3.9), "#2A1030")
+            L.add(circle_path(ex+1.0, cy-1.0, 1.25), "#FFFFFF")
+            L.add(circle_path(ex-1.0, cy+2.0, 0.6), "#FFFFFF", 0.9)
+        # Rosy cheeks.
+        L.add(ellipse_path(cx-9.2, cy+5, 2.6, 1.6), "#FF9EC4", 0.85)
+        L.add(ellipse_path(cx+9.2, cy+5, 2.6, 1.6), "#FF9EC4", 0.85)
+        # Happy open smile with a little tongue.
+        L.add(f"M{cx-3.6},{cy+5.2} Q{cx},{cy+11} {cx+3.6},{cy+5.2} Z", "#5A0A1A")
+        L.add(f"M{cx-1.9},{cy+7.6} Q{cx},{cy+6.2} {cx+1.9},{cy+7.6} Q{cx},{cy+9.6} {cx-1.9},{cy+7.6} Z", "#FF6F91")
+    return cy - hr
 
-def crown(L, cx, top, w):
+def dice(L, cx, cy, s):
+    x,y = cx-s/2, cy-s/2
+    L.add(rrect_path(x+1.2,y+2.6,s,s,s*0.24), "#3A1A00", 0.3)
+    L.add(rrect_path(x,y+2,s,s,s*0.24), lin(x,y,x+s,y+s,"#E2DAF0","#B4A6D2"))
+    L.add(rrect_path(x,y,s,s,s*0.24), lin(x,y,x+s,y+s,"#FFFFFF","#F1ECFA"))
+    L.add(rrect_path(x+s*0.1,y+s*0.07,s*0.8,s*0.3,s*0.15), "#FFFFFF", 0.8)
+    r = s*0.1
+    for (px,py) in [(0.27,0.27),(0.73,0.27),(0.5,0.5),(0.27,0.73),(0.73,0.73)]:
+        L.add(circle_path(x+px*s, y+py*s, r), ("rad", x+px*s-r*0.35, y+py*s-r*0.35, r*1.5, [(0,"#FF7A7A"),(1,"#B00E1E")]))
+
+def crown(L, cx, top, w, tilt_group=None):
     h = w*0.62; x0 = cx-w/2
     d = (f"M{x0},{top+h} L{x0-w*0.04},{top+h*0.18} L{x0+w*0.27},{top+h*0.5} L{cx},{top} "
          f"L{x0+w*0.73},{top+h*0.5} L{x0+w*1.04},{top+h*0.18} L{x0+w},{top+h} Z")
-    L.add(d.replace(f"{top+h}", f"{top+h+0.8}"), "#5A2A00", 0.5)
     L.add(d, lin(cx, top, cx, top+h, "#FFF4B8", "#E59A00"))
     L.add(rrect_path(x0, top+h-w*0.06, w, w*0.18, w*0.05), lin(cx,top+h,cx,top+h+w*0.18,"#FFD54A","#B87800"))
     for (px,c) in [(0,"#E8292F"),(-0.3,"#1C7FE3"),(0.3,"#1EA84B")]:
@@ -110,22 +121,23 @@ def crown(L, cx, top, w):
 
 def foreground():
     L = Layer()
-    # Dice, tilted, front-left.
-    g = Layer(); dice(g, 43, 63, 23)
-    L.group(-14, 43, 63, g)
-    # Hero pawn with a crown, front-right, overlapping the dice.
-    head_top = pawn(L, 63, 80, 38)
-    crown(L, 63, head_top - 8.2, 15)
-    # Sparkles.
-    L.add(star4(34, 37, 4.2), "#FFFFFF", 0.95)
-    L.add(star4(80, 47, 2.6), "#FFF1B8", 0.9)
-    L.add(circle_path(30, 50, 1.1), "#FFFFFF", 0.8)
+    top = mascot(L, 52, 46)
+    c = Layer(); crown(c, 54, top - 7.5, 13)
+    L.group(12, 54, top, c)
+    # A little dice buddy at the mascot's side.
+    g = Layer(); dice(g, 74, 72, 15)
+    L.group(14, 74, 72, g)
+    # Love and sparkle.
+    L.add(heart(77, 34, 4.2), lin(73,30,81,38,"#FF8FB8","#FF2E7A"))
+    L.add(heart(31, 62, 2.6), lin(29,60,33,64,"#FF8FB8","#FF2E7A"), 0.9)
+    L.add(star4(32, 36, 3.8), "#FFC21A", 1.0)
+    L.add(star4(81, 51, 2.4), "#FFC21A", 0.95)
     return L
 
 def mono():
     L = Layer()
-    head_top = pawn(L, 58, 80, 40, ("#000000","#000000","#000000"))
-    crown(L, 58, head_top - 8.6, 16)
+    top = mascot(L, 54, 46, ("#000000","#000000","#000000"), face=False)
+    crown(L, 54, top - 7.5, 13)
     return L
 
 # ---------- emitters ----------

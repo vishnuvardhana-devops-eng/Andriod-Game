@@ -1,6 +1,13 @@
 package com.vishnu.ludo.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,9 +93,17 @@ fun SeasonPassDialog(
                 }
                 val into = if (level >= Season.LEVELS) Season.XP_PER_LEVEL else economy.seasonXp % Season.XP_PER_LEVEL
                 Text(
-                    "$into / ${Season.XP_PER_LEVEL} XP · " + tr("every match gives XP, wins give more") + if (gold) " · +${Season.GOLD_XP_BONUS_PERCENT}%" else "",
+                    "$into / ${Season.XP_PER_LEVEL} XP " + tr("to the next level") + if (gold) " · +${Season.GOLD_XP_BONUS_PERCENT}% XP" else "",
                     color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp,
                 )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // Where season XP comes from (the same XP as levelling up).
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("🎮" to tr("Play +20"), "🏆" to tr("Win +50"), "⚔️" to tr("Capture +5"), "🏠" to tr("Home +3")).forEach { (i, t) ->
+                Text("$i $t", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 7.dp, vertical = 4.dp))
             }
         }
         if (onWatchAd != null && economy.seasonVideosLeft() > 0 && level < Season.LEVELS) {
@@ -122,23 +137,32 @@ fun SeasonPassDialog(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Text(tr("FREE"), color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Black, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 48.dp))
-            Text("🏆 " + tr("GOLD PASS"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Spacer(Modifier.height(14.dp))
+        // The track: FREE rewards (everyone) on the left, GOLD PASS rewards on the right, levels in the middle.
+        val needPass = tr("Get the Gold Pass to collect gold rewards")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TrackHeader(tr("FREE"), "", Brush.horizontalGradient(listOf(Color(0xFF2BC07E), Color(0xFF0D6B2C))), Modifier.weight(1f))
+            Text(tr("LEVEL"), color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Black, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.width(48.dp))
+            TrackHeader(tr("GOLD PASS"), if (gold) "🏆" else "🔒", Brush.horizontalGradient(listOf(Color(0xFFFFD54A), Color(0xFFE59A00))), Modifier.weight(1f), dark = true)
         }
+        Spacer(Modifier.height(6.dp))
         for (l in 1..Season.LEVELS) {
             val reached = l <= level
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(if (reached) Palette.gold else Color.White.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("$l", color = if (reached) Palette.ink else Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Black, fontSize = 14.sp) }
-                Spacer(Modifier.width(8.dp))
-                RewardCell(Season.free(l), reached, l in economy.seasonFree, goldTrack = false, passOwned = true, Modifier.weight(1f)) { claim(l, isGold = false) }
-                Spacer(Modifier.width(6.dp))
-                RewardCell(Season.gold(l), reached && gold, l in economy.seasonBonus, goldTrack = true, passOwned = gold, Modifier.weight(1f)) {
-                    claim(l, isGold = true)
+            val current = l == level + 1
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                RewardCell(Season.free(l), reached, l in economy.seasonFree, locked = false, Modifier.weight(1f).padding(vertical = 3.dp)) { claim(l, isGold = false) }
+                // Level node on a progress line.
+                Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(if (reached) Palette.gold else Color.White.copy(alpha = 0.15f)))
+                    Box(
+                        Modifier.size(if (current) 36.dp else 32.dp).clip(CircleShape)
+                            .background(if (reached) Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.gold)) else Brush.verticalGradient(listOf(Color(0xFF3A2470), Color(0xFF24154A))))
+                            .border(if (current) 2.dp else 1.dp, if (current) Palette.gold else Color.White.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("$l", color = if (reached) Palette.ink else Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp) }
+                }
+                RewardCell(Season.gold(l), reached, l in economy.seasonBonus, locked = !gold, Modifier.weight(1f).padding(vertical = 3.dp)) {
+                    if (gold) claim(l, isGold = true) else toast = "🔒 $needPass"
                 }
             }
         }
@@ -224,43 +248,76 @@ private fun GoldPassCard(owned: Boolean, coins: Int, price: String?, onBuyGold: 
 }
 
 @Composable
-private fun RewardCell(reward: Season.Reward, open: Boolean, claimed: Boolean, goldTrack: Boolean, passOwned: Boolean, modifier: Modifier, onClaim: () -> Unit) {
+private fun TrackHeader(label: String, icon: String, bg: Brush, modifier: Modifier, dark: Boolean = false) {
+    Text(
+        (if (icon.isNotEmpty()) "$icon " else "") + label,
+        color = if (dark) Palette.ink else Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, textAlign = TextAlign.Center,
+        modifier = modifier.clip(RoundedCornerShape(50)).background(bg).padding(vertical = 6.dp),
+    )
+}
+
+/**
+ * One reward on the season track. Like the passes in big mobile games: rewards you haven't reached yet are simply
+ * shown (no lock), reached ones say COLLECT, collected ones are ticked, and only the Gold track is locked (🔒)
+ * until the Gold Pass is bought.
+ */
+@Composable
+private fun RewardCell(reward: Season.Reward, reached: Boolean, claimed: Boolean, locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val (icon, label) = when (reward) {
         is Season.Reward.Coins -> "🪙" to formatCoins(reward.amount)
-        is Season.Reward.FreeSpin -> "🎡" to "Spin"
+        is Season.Reward.FreeSpin -> "🎡" to tr("Spin")
         is Season.Reward.Item -> when (reward.kind) {
-            "dice" -> "🎲" to "Dice ✨"
-            "frame" -> "🖼" to "Frame ✨"
-            else -> "🏁" to "Board ✨"
+            "dice" -> "🎲" to tr("Dice")
+            "frame" -> "🖼" to tr("Frame")
+            else -> "🏁" to tr("Board")
         }
     }
     val special = reward is Season.Reward.Item
-    Row(
-        modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                when {
-                    claimed -> Brush.horizontalGradient(listOf(Color(0xFF1EA84B).copy(alpha = 0.35f), Color(0xFF1EA84B).copy(alpha = 0.15f)))
-                    open -> Brush.horizontalGradient(listOf(Palette.gold.copy(alpha = 0.4f), Palette.gold.copy(alpha = 0.15f)))
-                    goldTrack -> Brush.horizontalGradient(listOf(Color(0xFF8A2BE2).copy(alpha = 0.28f), Color(0xFF8A2BE2).copy(alpha = 0.12f)))
-                    else -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f)))
-                }
-            )
-            .border(if (special) 1.5.dp else 0.dp, if (special) Color(0xFFB98CFF) else Color.Transparent, RoundedCornerShape(14.dp))
-            .clickable(enabled = open && !claimed, onClick = onClaim)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon == "🪙") Coin(18.dp) else Text(icon, fontSize = 18.sp)
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        when {
-            claimed -> Text("✓", color = Color(0xFF8BF0A9), fontWeight = FontWeight.Black)
-            open -> Text(tr("CLAIM"), color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 10.sp,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Palette.gold).padding(horizontal = 6.dp, vertical = 2.dp))
-            goldTrack && !passOwned -> Text("👑", fontSize = 12.sp)
-            else -> Text("🔒", fontSize = 12.sp)
+    val ready = reached && !claimed && !locked
+    val pulse = rememberInfiniteTransition(label = "ready")
+    val glow by pulse.animateFloat(0.55f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "g")
+    Box(modifier.alpha(if (locked) 0.6f else 1f)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    when {
+                        claimed -> Brush.verticalGradient(listOf(Color(0xFF1EA84B).copy(alpha = 0.45f), Color(0xFF0D6B2C).copy(alpha = 0.35f)))
+                        ready -> Brush.verticalGradient(listOf(Color(0xFFFFE58A).copy(alpha = 0.5f), Palette.gold.copy(alpha = 0.25f)))
+                        special -> Brush.verticalGradient(listOf(Color(0xFF8A2BE2).copy(alpha = 0.5f), Color(0xFF3A1270).copy(alpha = 0.5f)))
+                        else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f)))
+                    }
+                )
+                .border(
+                    if (ready) 2.dp else 1.dp,
+                    when {
+                        ready -> Palette.gold.copy(alpha = glow)
+                        special -> Color(0xFFB98CFF)
+                        else -> Color.White.copy(alpha = 0.12f)
+                    },
+                    RoundedCornerShape(14.dp),
+                )
+                .clickable(enabled = ready || locked, onClick = onClick)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon == "🪙") Coin(18.dp) else Text(icon, fontSize = 18.sp)
+                Spacer(Modifier.width(4.dp))
+                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            when {
+                claimed -> Text("✓ " + tr("COLLECTED"), color = Color(0xFF8BF0A9), fontWeight = FontWeight.Black, fontSize = 9.sp)
+                ready -> Text(
+                    tr("COLLECT"), color = Palette.ink, fontWeight = FontWeight.Black, fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(50)).background(Palette.gold).padding(horizontal = 10.dp, vertical = 2.dp),
+                )
+                special -> Text(tr("Season item"), color = Color(0xFFD9C2FF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (locked) {
+            Text("🔒", fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
         }
     }
 }

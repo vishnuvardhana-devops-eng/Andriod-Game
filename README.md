@@ -32,8 +32,9 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 (The screenshot tests `shopTrial`, `findingPlayers`, `seasonPass` and `profile` render the new screens:
 `./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'`.)
 
-- **New app icon:** a big glossy red pawn with a gold crown and a 3D dice, on a glowing purple sunburst ringed by the
-  four Ludo colours. Store icon and feature graphic regenerated (`tools/icon/gen.py`, `tools/icon/feature.py`).
+- **New app icon:** Ludo Masti's mascot, a chubby smiling red pawn with sparkly eyes, rosy cheeks and a little
+  crown, with a dice buddy and hearts on a bright four-colour Ludo board. Store icon and feature graphic regenerated
+  (`tools/icon/gen.py`, `tools/icon/feature.py`).
 - **Try free = one match:** in the Shop, TRY FREE on any dice, board, pawn or frame plays a video and unlocks that item
   for your next match ("IN USE · 1 MATCH"). It's taken back when that match ends (finished, quit, or the app closed
   mid-match). You can try a dice and a board at the same time. Buying with coins keeps an item forever.
@@ -48,6 +49,9 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
     (level 1), the Champion Arena board (level 20) and +50% season XP. Levels already reached pay out at once.
   - Buy the Gold Pass with Google Play (`season_pass_10`) or with 6,000 coins. "Collect all" button.
   - Videos now give +50 season XP (3 a day) instead of a second reward row.
+  - The track reads like the passes in big mobile games: FREE rewards are never shown locked (reached ones say
+    COLLECT), only the Gold column carries a 🔒 until the pass is bought; a progress line runs through the levels,
+    and chips show how XP is earned (play +20, win +50, capture +5, pawn home +3).
 - **Profile:** Statistics moved behind a STATISTICS button (opens all the numbers); Achievements now sits above the
   Account box.
 
