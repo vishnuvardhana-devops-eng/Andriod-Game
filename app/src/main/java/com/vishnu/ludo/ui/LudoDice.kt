@@ -155,7 +155,10 @@ fun DrawScope.drawDiceBody(c: Offset, d: Float, face: Int, skin: DiceSkin, alpha
     val inner = Path().apply { addRoundRect(RoundRect(innerTl.x, innerTl.y, innerTl.x + innerSize.width, innerTl.y + innerSize.height, CornerRadius(d * 0.17f))) }
     // Soft bevel: a lighter inner panel.
     drawPath(inner, Brush.verticalGradient(listOf(lerp(skin.faceLight, Color.White, 0.25f), skin.faceLight, lerp(skin.faceLight, skin.faceDark, 0.35f)), startY = innerTl.y, endY = innerTl.y + innerSize.height), alpha = alpha)
-    clipPath(inner) { drawPattern(skin, innerTl, innerSize.width, alpha) }
+    clipPath(inner) {
+        drawMaterial(skin, innerTl, innerSize.width, alpha)
+        drawPattern(skin, innerTl, innerSize.width, alpha)
+    }
     drawPath(inner, skin.edge.copy(alpha = 0.35f * alpha), style = Stroke(d * 0.015f))
     // Gloss.
     drawRoundRect(
@@ -216,6 +219,38 @@ fun heartPath(c: Offset, r: Float): Path = Path().apply {
     cubicTo(c.x - r * 1.3f, c.y - r * 0.1f, c.x - r * 0.75f, c.y - r * 1.15f, c.x, c.y - r * 0.45f)
     cubicTo(c.x + r * 0.75f, c.y - r * 1.15f, c.x + r * 1.3f, c.y - r * 0.1f, c.x, c.y + r * 0.85f)
     close()
+}
+
+/** Shading for the dice's material, inside the face. */
+private fun DrawScope.drawMaterial(skin: DiceSkin, tl: Offset, w: Float, alpha: Float) {
+    when (skin.material) {
+        DiceMaterial.SOLID -> {}
+        DiceMaterial.METAL -> {
+            // Polished: hard light and dark bands across the face.
+            drawRect(
+                Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.55f * alpha), Color.Transparent, Color.Black.copy(alpha = 0.22f * alpha), Color.White.copy(alpha = 0.35f * alpha), Color.Transparent),
+                    start = tl, end = tl + Offset(w, w),
+                ),
+                topLeft = tl, size = Size(w, w),
+            )
+            drawLine(Color.White.copy(alpha = 0.6f * alpha), tl + Offset(w * 0.05f, w * 0.55f), tl + Offset(w * 0.55f, w * 0.05f), strokeWidth = w * 0.05f, cap = StrokeCap.Round)
+        }
+        DiceMaterial.GLASS -> {
+            // See-through gem: deep centre glow, bright rim, a sharp reflection.
+            drawRect(Brush.radialGradient(listOf(skin.faceLight.copy(alpha = 0.9f * alpha), skin.faceDark.copy(alpha = 0.2f * alpha), Color.Black.copy(alpha = 0.25f * alpha)), center = tl + Offset(w * 0.5f, w * 0.55f), radius = w * 0.75f), topLeft = tl, size = Size(w, w))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, skin.faceLight.copy(alpha = 0.35f * alpha)), startY = tl.y + w * 0.6f, endY = tl.y + w), topLeft = tl, size = Size(w, w))
+            drawOval(Color.White.copy(alpha = 0.5f * alpha), topLeft = tl + Offset(w * 0.12f, w * 0.08f), size = Size(w * 0.32f, w * 0.14f))
+        }
+        DiceMaterial.WOOD -> {
+            for (k in 0 until 7) {
+                val y = tl.y + w * (k + 0.5f) / 7f
+                val path = Path().apply { moveTo(tl.x - w * 0.05f, y); cubicTo(tl.x + w * 0.3f, y - w * 0.05f, tl.x + w * 0.7f, y + w * 0.06f, tl.x + w * 1.05f, y) }
+                drawPath(path, skin.accent.copy(alpha = 0.35f * alpha), style = Stroke(w * (if (k % 2 == 0) 0.02f else 0.012f)))
+            }
+            drawOval(skin.accent.copy(alpha = 0.25f * alpha), topLeft = tl + Offset(w * 0.65f, w * 0.62f), size = Size(w * 0.18f, w * 0.1f), style = Stroke(w * 0.015f))
+        }
+    }
 }
 
 private fun DrawScope.drawPattern(skin: DiceSkin, tl: Offset, w: Float, alpha: Float) {

@@ -35,12 +35,12 @@ class MenuScreenTest {
             }
         }
         rule.mainClock.advanceTimeBy(3000)
-        rule.onNodeWithText("VS COMPUTER").performClick()
+        rule.onNodeWithText("PLAY SOLO").performClick()
         rule.mainClock.advanceTimeBy(1500)
         rule.onNodeWithText("Back to home").performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(1500)
         // Back on the home page, open the setup again and start.
-        rule.onNodeWithText("VS COMPUTER").performClick()
+        rule.onNodeWithText("PLAY SOLO").performClick()
         rule.mainClock.advanceTimeBy(1500)
         val start = rule.onNodeWithText("START").performScrollTo()
         val screen = rule.onRoot().getBoundsInRoot()

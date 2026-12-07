@@ -4,6 +4,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
+/** Quick match: the public room currently filling up for one mode, and when its host last confirmed it. */
+data class MatchSlot(val code: String, val at: Long)
+
 /** Where rooms live. The app uses Firebase; tests use [InMemoryRoomBackend]. */
 interface RoomBackend {
     /** Server-aligned clock in milliseconds. */
@@ -25,6 +28,12 @@ interface RoomBackend {
     /** Deletes a room that nobody needs any more. */
     suspend fun remove(code: String) {}
 
+    /**
+     * Atomically reads and changes the quick-match pointer for [key] (which room is filling up for that mode).
+     * [change] returns the new value (null clears it). Returns the value after the change.
+     */
+    suspend fun transactSlot(key: String, change: (MatchSlot?) -> MatchSlot?): MatchSlot? = null
+
     /** Live reactions in a room: uid to (reaction key, time sent). */
     fun observeReactions(code: String): Flow<Map<String, Pair<String, Long>>> = kotlinx.coroutines.flow.emptyFlow()
 
@@ -38,6 +47,13 @@ class InMemoryRoomBackend(private val clock: () -> Long = { System.currentTimeMi
     override fun now() = clock()
     override fun observe(code: String): Flow<Room?> = rooms.map { it[code] }
     override suspend fun remove(code: String) { rooms.value = rooms.value - code }
+
+    private val slots = mutableMapOf<String, MatchSlot>()
+    override suspend fun transactSlot(key: String, change: (MatchSlot?) -> MatchSlot?): MatchSlot? = synchronized(this) {
+        val next = change(slots[key])
+        if (next == null) slots.remove(key) else slots[key] = next
+        next
+    }
 
     private val reactions = MutableStateFlow<Map<String, Map<String, Pair<String, Long>>>>(emptyMap())
     override fun observeReactions(code: String): Flow<Map<String, Pair<String, Long>>> = reactions.map { it[code].orEmpty() }

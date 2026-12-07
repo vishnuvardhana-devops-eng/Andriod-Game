@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import com.vishnu.ludo.game.BoardGeometry
@@ -240,7 +241,7 @@ fun LudoBoard(
 private const val FLIGHT_MS = 750
 
 /** Static board artwork. Cached by drawWithCache, so it is only rebuilt when the size changes. */
-private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int, theme: BoardTheme) {
+internal fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int, theme: BoardTheme) {
     val full = size.width
     val corner = CornerRadius(u * 0.6f)
     // Ground shadow and the board's visible thickness, so it reads as a solid 3D slab on the table.
@@ -282,8 +283,9 @@ private fun DrawScope.drawBoard(u: Float, o: Offset, turns: Int, theme: BoardThe
 private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
 
     fun cell(c: Int, r: Int) = Offset(o.x + c * u, o.y + r * u)
-    val line = Palette.boardLine
+    val line = theme.line
     val lineW = u * 0.035f
+    val dark = theme.art == BoardArt.NEON || theme.art == BoardArt.STARRY
 
     // Yards.
     for (color in PlayerColor.entries) {
@@ -304,13 +306,10 @@ private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
         listOf(0.38f to 0.38f, 5.62f to 0.38f, 0.38f to 5.62f, 5.62f to 5.62f).forEach { (dx, dy) ->
             drawCircle(Color.White.copy(alpha = 0.55f), radius = 0.12f * u, center = tl + Offset(dx * u, dy * u))
         }
-        // Inner white court with a subtle shadow.
+        // Inner court with a subtle shadow, in the board's art style.
         val inner = tl + Offset(0.75f * u, 0.75f * u)
         drawRoundRect(Color.Black.copy(alpha = 0.18f), topLeft = inner + Offset(0f, 0.08f * u), size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u))
-        drawRoundRect(
-            Brush.linearGradient(listOf(Color.White, theme.cell, Color(0xFFE6E2F0)), start = inner, end = inner + Offset(4.5f * u, 4.5f * u)),
-            topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u),
-        )
+        drawCourt(theme, inner, 4.5f * u, tone, u)
         drawRoundRect(
             Brush.linearGradient(listOf(Color.White, Color.Transparent, Color.Black.copy(alpha = 0.15f)), start = inner, end = inner + Offset(4.5f * u, 4.5f * u)),
             topLeft = inner, size = Size(4.5f * u, 4.5f * u), cornerRadius = CornerRadius(0.45f * u), style = Stroke(0.08f * u),
@@ -341,7 +340,7 @@ private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
         if (startOwner != null) {
             drawRect(Brush.linearGradient(listOf(Palette.of(startOwner).light, Palette.of(startOwner).base), start = tl, end = tl + Offset(u, u)), topLeft = tl, size = Size(u, u))
         } else {
-            drawRect(Brush.verticalGradient(listOf(theme.cell, lerp(theme.cell, Color(0xFFDAD6E6), 0.5f)), startY = tl.y, endY = tl.y + u), topLeft = tl, size = Size(u, u))
+            drawTrackCell(theme, tl, u, g)
         }
         drawRect(line, topLeft = tl, size = Size(u, u), style = Stroke(lineW))
         val center = tl + Offset(u / 2, u / 2)
@@ -349,9 +348,11 @@ private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
             val star = starPath(center, 0.36f * u)
             if (startOwner != null) {
                 drawPath(star, Color.White.copy(alpha = 0.9f))
+            } else if (dark) {
+                drawPath(star, theme.accent.copy(alpha = 0.85f))
             } else {
-                drawPath(star, Color(0xFFDAD6E6))
-                drawPath(star, Color(0xFF8E88A8), style = Stroke(0.05f * u))
+                drawPath(star, lerp(theme.cell, Color(0xFF8E88A8), 0.25f))
+                drawPath(star, lerp(theme.line, Color(0xFF8E88A8), 0.5f), style = Stroke(0.05f * u))
             }
         }
     }
@@ -399,6 +400,157 @@ private fun DrawScope.drawGrid(u: Float, o: Offset, theme: BoardTheme) {
     drawGem(mid, 0.55f * u)
 
     drawRect(Palette.boardFrame.copy(alpha = 0.6f), topLeft = o, size = Size(GRID * u, GRID * u), style = Stroke(lineW * 2))
+}
+
+/** A track square in the board's art style. [g] is its index, used to vary the pattern. */
+private fun DrawScope.drawTrackCell(theme: BoardTheme, tl: Offset, u: Float, g: Int) {
+    val size = Size(u, u)
+    val c = theme.cell
+    when (theme.art) {
+        BoardArt.WOOD -> {
+            drawRect(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.15f), c, lerp(c, theme.accent, 0.4f)), startY = tl.y, endY = tl.y + u), topLeft = tl, size = size)
+            // Grain.
+            for (k in 0 until 3) {
+                val y = tl.y + u * (0.25f + k * 0.25f) + ((g * 7 + k * 3) % 5 - 2) * u * 0.02f
+                val path = Path().apply { moveTo(tl.x, y); quadraticTo(tl.x + u * 0.5f, y + u * 0.08f * (if ((g + k) % 2 == 0) 1 else -1), tl.x + u, y) }
+                drawPath(path, theme.accent.copy(alpha = 0.45f), style = Stroke(u * 0.025f))
+            }
+        }
+        BoardArt.MARBLE -> {
+            drawRect(Brush.linearGradient(listOf(Color.White, c, Color(0xFFEDEAE4)), start = tl, end = tl + Offset(u, u)), topLeft = tl, size = size)
+            val path = Path().apply {
+                val s0 = (g % 4) * 0.2f
+                moveTo(tl.x, tl.y + u * (0.2f + s0)); cubicTo(tl.x + u * 0.3f, tl.y + u * 0.1f, tl.x + u * 0.6f, tl.y + u * 0.9f, tl.x + u, tl.y + u * (0.6f - s0 / 2))
+            }
+            drawPath(path, theme.accent.copy(alpha = 0.35f), style = Stroke(u * 0.02f))
+        }
+        BoardArt.STADIUM -> {
+            drawRect(if (g % 2 == 0) c else lerp(c, Color(0xFFE3F5E0), 0.8f), topLeft = tl, size = size)
+        }
+        BoardArt.NEON -> {
+            drawRect(c, topLeft = tl, size = size)
+            drawRect(theme.line.copy(alpha = 0.12f), topLeft = tl + Offset(u * 0.12f, u * 0.12f), size = Size(u * 0.76f, u * 0.76f))
+        }
+        BoardArt.STARRY -> {
+            drawRect(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.08f), c), startY = tl.y, endY = tl.y + u), topLeft = tl, size = size)
+            val sx = ((g * 37) % 10) / 10f
+            val sy = ((g * 53) % 10) / 10f
+            drawCircle(theme.accent.copy(alpha = 0.7f), radius = u * 0.035f, center = tl + Offset(u * (0.15f + sx * 0.7f), u * (0.15f + sy * 0.7f)))
+        }
+        BoardArt.CANDY -> {
+            drawRect(c, topLeft = tl, size = size)
+            if (g % 3 == 0) drawCircle(Color(0xFFFFC2DD).copy(alpha = 0.6f), radius = u * 0.12f, center = tl + Offset(u * 0.3f, u * 0.3f))
+        }
+        BoardArt.RANGOLI -> {
+            drawRect(c, topLeft = tl, size = size)
+            drawCircle(theme.line.copy(alpha = 0.25f), radius = u * 0.08f, center = tl + Offset(u / 2, u / 2))
+        }
+        BoardArt.OCEAN -> {
+            drawRect(Brush.verticalGradient(listOf(c, lerp(c, Color(0xFFE8D6A8), 0.4f)), startY = tl.y, endY = tl.y + u), topLeft = tl, size = size)
+        }
+        else -> drawRect(Brush.verticalGradient(listOf(c, lerp(c, Color(0xFFDAD6E6), 0.5f)), startY = tl.y, endY = tl.y + u), topLeft = tl, size = size)
+    }
+}
+
+/** The inner court of a yard (where the four pockets sit), in the board's art style. */
+private fun DrawScope.drawCourt(theme: BoardTheme, tl: Offset, w: Float, tone: Tone, u: Float) {
+    val size = Size(w, w)
+    val r = CornerRadius(0.45f * u)
+    val court = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(tl.x, tl.y, tl.x + w, tl.y + w, r)) }
+    val centre = tl + Offset(w / 2, w / 2)
+    when (theme.art) {
+        BoardArt.WOOD -> {
+            drawPath(court, Brush.linearGradient(listOf(Color(0xFFE8C08A), Color(0xFFC98E55), Color(0xFFA86A35)), start = tl, end = tl + Offset(w, w)))
+            clipPath(court) {
+                for (k in 0 until 9) {
+                    val y = tl.y + w * (k + 0.5f) / 9f
+                    val path = Path().apply { moveTo(tl.x, y); cubicTo(tl.x + w * 0.3f, y - u * 0.15f, tl.x + w * 0.7f, y + u * 0.15f, tl.x + w, y) }
+                    drawPath(path, Color(0xFF7A4A1E).copy(alpha = 0.35f), style = Stroke(u * 0.04f))
+                }
+            }
+        }
+        BoardArt.STADIUM -> {
+            drawPath(court, Color(0xFF3FAE52))
+            clipPath(court) {
+                for (k in 0 until 6) if (k % 2 == 0) drawRect(Color(0xFF52C266), topLeft = Offset(tl.x, tl.y + w * k / 6f), size = Size(w, w / 6f))
+                // Pitch in the middle.
+                drawRect(Color(0xFFE3D39A), topLeft = centre - Offset(w * 0.08f, w * 0.3f), size = Size(w * 0.16f, w * 0.6f))
+                drawCircle(Color.White.copy(alpha = 0.5f), radius = w * 0.42f, center = centre, style = Stroke(u * 0.05f))
+            }
+        }
+        BoardArt.NEON -> {
+            drawPath(court, Color(0xFF0B0626))
+            drawPath(court, tone.light, style = Stroke(u * 0.09f))
+            drawPath(court, Brush.radialGradient(listOf(tone.base.copy(alpha = 0.35f), Color.Transparent), center = centre, radius = w * 0.7f))
+        }
+        BoardArt.STARRY -> {
+            drawPath(court, Brush.radialGradient(listOf(Color(0xFF2E2A7A), Color(0xFF0E0B33)), center = centre, radius = w * 0.75f))
+            clipPath(court) {
+                for (k in 0 until 14) {
+                    val x = ((k * 37) % 100) / 100f
+                    val y = ((k * 61) % 100) / 100f
+                    drawCircle(Color.White.copy(alpha = 0.4f + (k % 3) * 0.2f), radius = u * (0.03f + (k % 3) * 0.02f), center = tl + Offset(w * x, w * y))
+                }
+                drawCircle(Color(0xFFFFF4C2), radius = u * 0.35f, center = tl + Offset(w * 0.8f, w * 0.18f))
+                drawCircle(Color(0xFF2E2A7A), radius = u * 0.3f, center = tl + Offset(w * 0.86f, w * 0.13f))
+            }
+            drawPath(court, tone.light.copy(alpha = 0.8f), style = Stroke(u * 0.06f))
+        }
+        BoardArt.CANDY -> {
+            drawPath(court, Color(0xFFFFF0F7))
+            clipPath(court) {
+                for (i in 0 until 5) for (j in 0 until 5) {
+                    drawCircle(tone.light.copy(alpha = 0.45f), radius = u * 0.12f, center = tl + Offset(w * (i + 0.5f) / 5f, w * (j + 0.5f) / 5f))
+                }
+            }
+        }
+        BoardArt.RANGOLI -> {
+            drawPath(court, Color(0xFFFFF6E5))
+            // Petals in rings, in the yard's colour.
+            for ((ring, count) in listOf(0.38f to 12, 0.26f to 8)) {
+                for (k in 0 until count) {
+                    val a = k * 2 * Math.PI / count
+                    val p = centre + Offset((kotlin.math.cos(a) * w * ring).toFloat(), (kotlin.math.sin(a) * w * ring).toFloat())
+                    rotate(Math.toDegrees(a).toFloat() + 90f, pivot = p) {
+                        drawOval(if (ring > 0.3f) tone.base.copy(alpha = 0.55f) else Palette.gold.copy(alpha = 0.7f), topLeft = p - Offset(u * 0.12f, u * 0.28f), size = Size(u * 0.24f, u * 0.56f))
+                    }
+                }
+            }
+            drawCircle(tone.dark.copy(alpha = 0.4f), radius = w * 0.1f, center = centre)
+        }
+        BoardArt.OCEAN -> {
+            drawPath(court, Brush.verticalGradient(listOf(Color(0xFF9BE8F2), Color(0xFF3CB6D3)), startY = tl.y, endY = tl.y + w))
+            clipPath(court) {
+                for (k in 0 until 5) {
+                    val y = tl.y + w * (k + 0.6f) / 5f
+                    val path = Path().apply {
+                        moveTo(tl.x, y)
+                        for (i in 0 until 4) { val x0 = tl.x + w * i / 4f; quadraticTo(x0 + w / 8f, y - u * 0.25f, x0 + w / 4f, y) }
+                    }
+                    drawPath(path, Color.White.copy(alpha = 0.45f), style = Stroke(u * 0.05f))
+                }
+            }
+        }
+        BoardArt.MARBLE -> {
+            drawPath(court, Brush.linearGradient(listOf(Color.White, Color(0xFFF1EEE8), Color(0xFFE4E0D8)), start = tl, end = tl + Offset(w, w)))
+            clipPath(court) {
+                for (k in 0 until 3) {
+                    val path = Path().apply { moveTo(tl.x, tl.y + w * (0.2f + k * 0.3f)); cubicTo(tl.x + w * 0.4f, tl.y + w * (k * 0.3f), tl.x + w * 0.6f, tl.y + w * (0.5f + k * 0.2f), tl.x + w, tl.y + w * (0.3f + k * 0.25f)) }
+                    drawPath(path, Color(0xFF9AA0AE).copy(alpha = 0.4f), style = Stroke(u * 0.03f))
+                }
+            }
+            drawPath(court, Palette.gold, style = Stroke(u * 0.06f))
+        }
+        BoardArt.PALACE -> {
+            drawPath(court, Brush.radialGradient(listOf(Color(0xFFFFFDF5), Color(0xFFF1E6FF)), center = centre, radius = w * 0.75f))
+            drawCircle(Palette.gold.copy(alpha = 0.5f), radius = w * 0.4f, center = centre, style = Stroke(u * 0.05f))
+            drawPath(court, Palette.gold, style = Stroke(u * 0.06f))
+        }
+        BoardArt.CLASSIC -> drawRoundRect(
+            Brush.linearGradient(listOf(Color.White, theme.cell, Color(0xFFE6E2F0)), start = tl, end = tl + Offset(w, w)),
+            topLeft = tl, size = size, cornerRadius = r,
+        )
+    }
 }
 
 /** Faceted golden gem in the centre of the board. */

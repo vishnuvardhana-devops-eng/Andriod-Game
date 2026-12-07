@@ -40,7 +40,7 @@ object Missions {
         val hint: String
             get() = when (kind) {
                 Kind.PLAY -> "Any mode counts"
-                Kind.WIN -> "Vs computer or online"
+                Kind.WIN -> "Solo or online"
                 Kind.CAPTURE -> "Knock rivals back to base"
                 Kind.PAWNS_HOME -> "Every pawn that reaches home"
                 Kind.WIN_QUICK -> "Choose ⚡ Quick in the setup"

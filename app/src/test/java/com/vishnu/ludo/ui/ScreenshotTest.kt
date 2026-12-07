@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -100,7 +101,7 @@ class ScreenshotTest {
         assumeTrue(System.getProperty("screenshots") == "true")
         rule.setContent { MenuScreen(ProfileStore(ctx()), true, {}, {}, EconomyStore(ctx()), freeCoins = 100, bottomBar = { FakeBanner() }) { _, _, _, _ -> } }
         rule.mainClock.advanceTimeBy(2000)
-        rule.onNodeWithText("VS COMPUTER").performClick()
+        rule.onNodeWithText("PLAY SOLO").performClick()
         save("setup_small")
     }
 
@@ -122,6 +123,40 @@ class ScreenshotTest {
             }
             Cosmetics.frames.drop(1).chunked(4).forEach { row ->
                 androidx.compose.foundation.layout.Row { row.forEach { f -> Framed(f, 64.dp) { AvatarImage("🦁", 64.dp) } } }
+            }
+        }
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun coinStore() = shoot("coin_store") {
+        CoinStoreDialog(
+            coins = 1250,
+            free = listOf(
+                CoinOffer("🎬", "Watch a short video", "5 left today", "+100") {},
+                CoinOffer("🧰", "Free chest", "Ready to open!", "FREE") {},
+                CoinOffer("🎡", "Lucky Spin", "Win up to 1,000 coins", "FREE") {},
+                CoinOffer("🎯", "Daily missions", "Coins for every mission", "2") {},
+                CoinOffer("💬", "Invite a friend", "You get 500 when they join", "+500") {},
+            ),
+            starterPrice = "₹10", onStarter = {}, packPrice = "₹10", packCoins = 3000, onPack = {},
+            vipPrice = "₹50", vipActive = false, onVip = {}, onClose = {},
+        )
+    }
+
+    @Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+    @Test fun boards() = shoot("boards") {
+        androidx.compose.foundation.layout.Column(Modifier.background(Palette.bgTop)) {
+            Cosmetics.boards.chunked(3).forEach { row ->
+                androidx.compose.foundation.layout.Row {
+                    row.forEach { t ->
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBoardTheme provides t) {
+                            Box(Modifier.size(130.dp).padding(3.dp)) {
+                                val players = buildPlayers(GameMode.VS_COMPUTER, 4, com.vishnu.ludo.game.PlayerColor.RED, "x")
+                                LudoBoard(com.vishnu.ludo.game.LudoEngine.newGame(players, com.vishnu.ludo.game.Ruleset.CLASSIC), emptyList(), null, {}, Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -161,7 +196,7 @@ class ScreenshotTest {
     }
 
     private class StubGame(override val state: com.vishnu.ludo.game.GameState, override val lastResult: MatchResult?) : GameController {
-        override val headline = "VS COMPUTER"
+        override val headline = "PLAY SOLO"
         override val rolling = false
         override val diceFace = 6
         override val movingToken: com.vishnu.ludo.game.Token? = null

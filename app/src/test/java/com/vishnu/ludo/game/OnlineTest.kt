@@ -127,6 +127,44 @@ class OnlineTest {
         assertTrue(!com.vishnu.ludo.ui.Reactions.isValid("p:99") && !com.vishnu.ludo.ui.Reactions.isValid("hello"))
     }
 
+    @Test fun quickMatchPairsPlayersLookingForTheSameGame() = runBlocking {
+        val a = service.quickMatch(alice, Ruleset.QUICK, 2)
+        assertTrue(a.isPublic)
+        assertEquals("alice", a.host)
+        val b = service.quickMatch(bob, Ruleset.QUICK, 2)
+        assertEquals("bob joins alice's table", a.code, b.code)
+        assertTrue(b.isFull)
+        // The table is full, so the next player opens a new one.
+        val c = service.quickMatch(cara, Ruleset.QUICK, 2)
+        assertTrue(c.code != a.code)
+        assertEquals("cara", c.host)
+        // A different mode never mixes with this one.
+        val d = service.quickMatch(Member("dev", "Dev", "🐼", 0), Ruleset.CLASSIC, 2)
+        assertTrue(d.code != c.code)
+    }
+
+    @Test fun quickMatchSkipsTablesWhoseHostIsGone() = runBlocking {
+        val a = service.quickMatch(alice, Ruleset.CLASSIC, 4)
+        // Alice's app was closed: her pointer is never refreshed.
+        clock += com.vishnu.ludo.online.RoomService.SLOT_TTL_MS + 1
+        val b = service.quickMatch(bob, Ruleset.CLASSIC, 4)
+        assertTrue(b.code != a.code)
+        // While the host keeps it fresh, newcomers do join.
+        service.heartbeat(b)
+        val c = service.quickMatch(cara, Ruleset.CLASSIC, 4)
+        assertEquals(b.code, c.code)
+        assertEquals(2, c.members.size)
+    }
+
+    @Test fun startedQuickMatchIsUnlisted() = runBlocking {
+        val a = service.quickMatch(alice, Ruleset.CLASSIC, 4)
+        service.quickMatch(bob, Ruleset.CLASSIC, 4)
+        service.unlist(a)
+        service.start(a.code, "alice")
+        val c = service.quickMatch(cara, Ruleset.CLASSIC, 4)
+        assertTrue("a running game is never joined", c.code != a.code)
+    }
+
     private suspend fun startTwo(): String {
         val room = service.create(alice, Ruleset.CLASSIC, 2)
         service.join(room.code, bob)

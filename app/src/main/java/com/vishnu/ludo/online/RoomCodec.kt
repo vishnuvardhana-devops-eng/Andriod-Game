@@ -19,6 +19,7 @@ object RoomCodec {
         "createdAt" to room.createdAt,
         "members" to room.members.mapValues { (_, m) -> encodeMember(m) },
         "game" to room.game?.let { encodeGame(it) },
+        "public" to room.isPublic,
     )
 
     fun encodeMember(m: Member): Map<String, Any?> = mapOf(
@@ -61,6 +62,7 @@ object RoomCodec {
             members = members,
             game = decodeGame(m["game"]),
             createdAt = long(m["createdAt"]),
+            isPublic = m["public"] == true,
         )
     }
 

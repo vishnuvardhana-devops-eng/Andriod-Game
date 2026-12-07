@@ -58,6 +58,8 @@ data class Room(
     val members: Map<String, Member>,
     val game: OnlineGame? = null,
     val createdAt: Long = 0,
+    /** Made by quick match: open to any player, started automatically. */
+    val isPublic: Boolean = false,
 ) {
     /** Members in the order they joined (host first). */
     val ordered: List<Member> get() = members.values.sortedWith(compareBy<Member> { it.uid != host }.thenBy { it.joinedAt })

@@ -105,11 +105,31 @@ class MainActivity : ComponentActivity() {
         notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    /**
+     * After a player's 3rd win (and never more than once every 30 days), on the home screen, open Google Play's
+     * in-app rating sheet. Happy moments get honest good ratings, and good ratings bring new players.
+     */
+    private fun maybeAskForRating() {
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (profile.stats.wins < 3 || now - prefs.getLong("ratingAskedAt", 0L) < 30L * 24 * 60 * 60 * 1000) return
+        prefs.edit().putLong("ratingAskedAt", now).apply()
+        val manager = com.google.android.play.core.review.ReviewManagerFactory.create(this)
+        manager.requestReviewFlow().addOnCompleteListener { task ->
+            if (task.isSuccessful) manager.launchReviewFlow(this, task.result)
+        }
+        Track.event("rating_prompt")
+    }
+
     /** A "watch a video for X" action for [placement], or null when videos can't be shown right now. */
     private fun rewarded(placement: String): ((onGranted: () -> Unit) -> Unit)? =
         if (ads.canShowAds) ({ granted -> ads.showRewarded(this, daily = false, placement = placement) { granted() } }) else null
 
+    /** Whether the last finished match was a win (the rating prompt waits for a happy moment). */
+    private var lastWon = false
+
     private fun matchFinished(it: com.vishnu.ludo.ui.MatchResult, mode: String) {
+        lastWon = it.won
         val gained = profile.record(it)
         economy.addSeasonXp(it.xp)
         economy.add(it.coins.total)
@@ -144,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 val paid = economy.claimVipDaily(Billing.VIP_DAILY_COINS)
                 if (paid > 0) Toast.makeText(this, "👑 VIP daily bonus: +$paid coins", Toast.LENGTH_LONG).show()
             },
+            onStarter = { economy.grantItem("dice", "lucky") },
         )
         billing.start()
         vm.onMatchFinished = { matchFinished(it, "computer") }
@@ -219,6 +240,7 @@ class MainActivity : ComponentActivity() {
             var showBoard by rememberSaveable { mutableStateOf(false) }
             var showSeason by rememberSaveable { mutableStateOf(false) }
             var showAchievements by rememberSaveable { mutableStateOf(false) }
+            var showCoins by rememberSaveable { mutableStateOf(false) }
             val toggle = { settings.updateSound(!settings.sound) }
             LaunchedEffect(soundOn) { sound.enabled = soundOn }
             LaunchedEffect(settings.haptics) { sound.haptics = settings.haptics }
@@ -244,6 +266,7 @@ class MainActivity : ComponentActivity() {
                     ads.maybeShowInterstitial(this@MainActivity)
                     // After the first match is a natural moment to ask about reminders.
                     if (settings.notifications && profile.stats.played + 0 >= 1) askForNotifications()
+                    if (lastWon) maybeAskForRating()
                 }
                 prevScreen = screen
             }
@@ -311,6 +334,7 @@ class MainActivity : ComponentActivity() {
                             onOpenSpin = { showSpin = true; Track.event("open_lucky_spin") },
                             onOpenMissions = { showMissions = true; Track.event("open_missions") },
                             onOpenSettings = { showSettings = true },
+                            onOpenCoins = { showCoins = true; Track.event("open_coin_store") },
                             onOpenChest = { showChest = true; Track.event("open_free_chest") },
                             onOpenSeason = { showSeason = true; Track.event("open_season") },
                             onStartSnakes = { mode, players ->
@@ -391,8 +415,9 @@ class MainActivity : ComponentActivity() {
                             packs = Billing.PACKS.mapNotNull { p -> billing.packPrices[p.id]?.let { com.vishnu.ludo.ui.StorePack(p.id, p.coins, it, p.tag) } },
                             onBuyPack = { id -> billing.buyPack(this@MainActivity, id) },
                             vipPrice = billing.vipPrice,
-                            onBuyVip = { billing.buyVip(this@MainActivity) })
-                        Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle) { showOnline = false }
+                            onBuyVip = { billing.buyVip(this@MainActivity) },
+                            onOpenCoins = { showCoins = true })
+                        Screen.ONLINE -> OnlineScreen(auth, onlineVm, profile, soundOn, toggle, onBack = { showOnline = false })
                         Screen.GAME -> GameScreen(vm, soundOn, toggle, onDoubleCoins = doubleCoins)
                         Screen.SNAKES -> com.vishnu.ludo.ui.SnakesScreen(snakesVm, soundOn, toggle)
                     }
@@ -437,6 +462,44 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showChest && screen == Screen.MENU) {
                     com.vishnu.ludo.ui.FreeChestDialog(economy, onClose = { showChest = false }, onFx = sound::play, onWatchAd = rewarded("free_chest"))
+                }
+                if (showCoins && (screen == Screen.MENU || screen == Screen.SHOP)) {
+                    val close = { showCoins = false }
+                    val user = auth.user
+                    com.vishnu.ludo.ui.CoinStoreDialog(
+                        coins = economy.coins,
+                        free = listOf(
+                            com.vishnu.ludo.ui.CoinOffer(
+                                "🎬", "Watch a short video", "${ads.rewardsLeft} left today", "+${Ads.REWARD_COINS}",
+                                if (ads.canShowAds && ads.rewardsLeft > 0) ({ ads.showRewarded(this@MainActivity) { c -> economy.add(c); sound.play(com.vishnu.ludo.ui.Fx.WIN) } }) else null,
+                            ),
+                            com.vishnu.ludo.ui.CoinOffer(
+                                "🧰", "Free chest", if (economy.freeChestReady()) "Ready to open!" else "Refills every 4 hours", "FREE",
+                                { close(); showChest = true },
+                            ),
+                            com.vishnu.ludo.ui.CoinOffer(
+                                "🎡", "Lucky Spin", "Win up to 1,000 coins", if (economy.spinState().freeAvailable) "FREE" else "SPIN",
+                                { close(); showSpin = true },
+                            ),
+                            com.vishnu.ludo.ui.CoinOffer(
+                                "🎯", "Daily missions", "Coins for every mission", "${economy.missionsToCollect()}".takeIf { economy.missionsToCollect() > 0 },
+                                { close(); showMissions = true },
+                            ),
+                            com.vishnu.ludo.ui.CoinOffer(
+                                "💬", "Invite a friend", "You get 500 when they join", "+500",
+                                user?.let { u -> { com.vishnu.ludo.online.Invites.share(this@MainActivity, com.vishnu.ludo.online.Invites.inviteText(this@MainActivity, u.uid, null)) } },
+                            ),
+                        ),
+                        starterPrice = billing.starterPrice,
+                        onStarter = { billing.buyStarter(this@MainActivity) },
+                        packPrice = billing.packPrices[Billing.PACKS.first().id],
+                        packCoins = Billing.PACKS.first().coins,
+                        onPack = { billing.buyPack(this@MainActivity, Billing.PACKS.first().id) },
+                        vipPrice = billing.vipPrice,
+                        vipActive = economy.vipActive,
+                        onVip = { billing.buyVip(this@MainActivity) },
+                        onClose = close,
+                    )
                 }
                 if (showSeason && screen == Screen.MENU) {
                     com.vishnu.ludo.ui.SeasonPassDialog(

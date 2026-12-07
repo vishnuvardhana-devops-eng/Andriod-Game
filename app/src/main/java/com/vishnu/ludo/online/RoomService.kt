@@ -11,14 +11,21 @@ sealed interface JoinResult {
 
 /** Room lifecycle on top of any [RoomBackend]. */
 class RoomService(val backend: RoomBackend) {
+    companion object {
+        /** A quick-match pointer older than this is a room whose host has gone. */
+        const val SLOT_TTL_MS = 25_000L
+        /** A 4-player quick match starts with whoever has joined after this long (if at least 2). */
+        const val FILL_WAIT_MS = 40_000L
+    }
 
-    suspend fun create(me: Member, ruleset: Ruleset, maxPlayers: Int): Room {
+
+    suspend fun create(me: Member, ruleset: Ruleset, maxPlayers: Int, isPublic: Boolean = false): Room {
         repeat(8) {
             val code = OnlineReferee.newCode()
             val now = backend.now()
             val created = backend.transact(code) { existing ->
                 if (existing != null) null
-                else Room(code, me.uid, RoomStatus.LOBBY, ruleset, maxPlayers.coerceIn(2, 4), mapOf(me.uid to me.copy(joinedAt = now)), createdAt = now)
+                else Room(code, me.uid, RoomStatus.LOBBY, ruleset, maxPlayers.coerceIn(2, 4), mapOf(me.uid to me.copy(joinedAt = now)), createdAt = now, isPublic = isPublic)
             }
             if (created != null) return created
         }
@@ -43,6 +50,64 @@ class RoomService(val backend: RoomBackend) {
             }
         }
         return result
+    }
+
+    /** Quick-match key for a mode, e.g. "CLASSIC_4". */
+    fun matchKey(ruleset: Ruleset, players: Int) = "${ruleset.name}_${players.coerceIn(2, 4).let { if (it == 3) 4 else it }}"
+
+    /**
+     * Quick match: joins the public room that is filling up for this mode, or opens one and waits as its host.
+     * Every step is a transaction, so two players searching at the same moment end up in the same room.
+     */
+    suspend fun quickMatch(me: Member, ruleset: Ruleset, players: Int): Room {
+        val key = matchKey(ruleset, players)
+        val size = if (players >= 3) 4 else 2
+        repeat(6) {
+            val now = backend.now()
+            // A fresh pointer: try to join that room.
+            val open = backend.transactSlot(key) { it }?.takeIf { now - it.at < SLOT_TTL_MS }
+            if (open != null) {
+                when (val r = join(open.code, me)) {
+                    is JoinResult.Joined -> {
+                        // Room now full: clear the pointer so the next player opens a new room.
+                        if (r.room.isFull) backend.transactSlot(key) { s -> if (s?.code == open.code) null else s }
+                        return r.room
+                    }
+                    else -> backend.transactSlot(key) { s -> if (s?.code == open.code) null else s }
+                }
+            } else {
+                // Nobody waiting: open a room and point the slot at it, unless someone beat us to it.
+                val mine = create(me, ruleset, size, isPublic = true)
+                var won = false
+                backend.transactSlot(key) { s ->
+                    if (s != null && backend.now() - s.at < SLOT_TTL_MS && s.code != mine.code) { won = false; s }
+                    else { won = true; MatchSlot(mine.code, backend.now()) }
+                }
+                if (won) return mine
+                // Lost the race: drop our room and join theirs on the next pass.
+                leave(mine.code, me.uid)
+            }
+        }
+        error("Could not find a match")
+    }
+
+    /** The host of a waiting public room keeps its pointer fresh (and clears it once the room is full). */
+    suspend fun heartbeat(room: Room) {
+        if (!room.isPublic || room.status != RoomStatus.LOBBY) return
+        val key = matchKey(room.ruleset, room.maxPlayers)
+        backend.transactSlot(key) { s ->
+            when {
+                room.isFull -> if (s?.code == room.code) null else s
+                s == null || s.code == room.code || backend.now() - s.at >= SLOT_TTL_MS -> MatchSlot(room.code, backend.now())
+                else -> s
+            }
+        }
+    }
+
+    /** Takes a public room off the quick-match pointer (when it starts or its host gives up). */
+    suspend fun unlist(room: Room) {
+        if (!room.isPublic) return
+        backend.transactSlot(matchKey(room.ruleset, room.maxPlayers)) { s -> if (s?.code == room.code) null else s }
     }
 
     /** Leaving the lobby removes you; leaving a running game just marks you offline (the table plays for you). */

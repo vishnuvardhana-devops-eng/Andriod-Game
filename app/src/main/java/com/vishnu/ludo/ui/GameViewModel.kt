@@ -45,7 +45,7 @@ class GameViewModel : ViewModel(), GameController {
     var mode by mutableStateOf(GameMode.VS_COMPUTER)
         private set
 
-    override val headline: String get() = if (mode == GameMode.VS_COMPUTER) "VS COMPUTER" else "PASS & PLAY"
+    override val headline: String get() = if (mode == GameMode.VS_COMPUTER) "PLAY SOLO" else "FAMILY MODE"
     override val turnSeconds: Int get() = TURN_SECONDS
     override val playAgainLabel: String get() = if (table.entry > 0) "PLAY AGAIN · ${formatCoins(table.entry)}" else "PLAY AGAIN"
 

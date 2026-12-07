@@ -87,6 +87,7 @@ fun MenuScreen(
     onOpenSpin: () -> Unit = {},
     onOpenMissions: () -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
+    onOpenCoins: (() -> Unit)? = null,
     onOpenChest: () -> Unit = {},
     onOpenSeason: (() -> Unit)? = null,
     seasonBadge: Int = 0,
@@ -117,7 +118,7 @@ fun MenuScreen(
                     .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenShop, onOpenSettings, onOpenLeaderboard)
+                TopBar(profile, economy, soundOn, onToggleSound, onOpenProfile, onOpenCoins ?: onOpenShop, onOpenSettings, onOpenLeaderboard)
 
                 // System back closes the setup panel instead of leaving the app.
                 androidx.activity.compose.BackHandler(enabled = mode != null) { mode = null }
@@ -377,8 +378,8 @@ private fun MainButtons(
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         EntranceSlide(0) {
             RoyalBanner(
-                title = tr("PLAY WITH FRIENDS"),
-                subtitle = tr("Create a room · invite with a code"),
+                title = tr("PLAY ONLINE"),
+                subtitle = tr("Real players or your friends"),
                 icon = GameIcon.GLOBE,
                 jewel = Jewel.RUBY,
                 height = if (compact) 74.dp else 84.dp,
@@ -388,8 +389,8 @@ private fun MainButtons(
         Spacer(Modifier.height(12.dp))
         EntranceSlide(1) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoyalTile(tr("VS COMPUTER"), "Aarav, Diya, Kabir", GameIcon.ROBOT, Jewel.EMERALD, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onVsComputer)
-                RoyalTile(tr("PASS & PLAY"), tr("2–4 on one phone"), GameIcon.PAWNS, Jewel.SAPPHIRE, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onPassAndPlay)
+                RoyalTile(tr("PLAY SOLO"), tr("Beat Aarav, Diya & Kabir"), GameIcon.ROBOT, Jewel.EMERALD, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onVsComputer)
+                RoyalTile(tr("FAMILY MODE"), tr("2–4 players, one phone"), GameIcon.PAWNS, Jewel.SAPPHIRE, if (compact) 108.dp else 124.dp, Modifier.weight(1f), onPassAndPlay)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -652,7 +653,7 @@ private fun Setup(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.align(Alignment.CenterStart)) { GlassIconButton(GameIcon.BACK, onBack) }
             Text(
-                if (mode == GameMode.VS_COMPUTER) tr("VS COMPUTER") else tr("PASS & PLAY"),
+                if (mode == GameMode.VS_COMPUTER) tr("PLAY SOLO") else tr("FAMILY MODE"),
                 color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp,
             )
         }

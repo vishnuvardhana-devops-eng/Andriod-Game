@@ -70,6 +70,7 @@ fun ShopScreen(
     onBuyPack: (String) -> Unit = {},
     vipPrice: String? = null,
     onBuyVip: () -> Unit = {},
+    onOpenCoins: (() -> Unit)? = null,
 ) {
     fun tryer(kind: String, id: String): (() -> Unit)? = onWatchAd?.let { w -> { w { economy.startTrial(kind, id); onFx(Fx.HOME) } } }
     BackHandler(onBack = onBack)
@@ -86,7 +87,7 @@ fun ShopScreen(
                 Spacer(Modifier.weight(1f))
                 Text(tr("SHOP"), color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 3.sp)
                 Spacer(Modifier.weight(1f))
-                CoinPill(economy.coins)
+                CoinPill(economy.coins, onClick = onOpenCoins)
             }
             Spacer(Modifier.height(14.dp))
             Row(
@@ -260,22 +261,10 @@ private fun PawnPreview(style: PawnStyle, showcase: Int) {
 
 @Composable
 private fun BoardPreview(theme: BoardTheme) {
-    Canvas(Modifier.size(96.dp)) {
-        val w = size.width
-        val u = w / 16f
-        drawRoundRect(theme.frameEdge, topLeft = Offset(0f, u * 0.6f), size = Size(w, w - u * 0.6f), cornerRadius = CornerRadius(u * 1.4f))
-        drawRoundRect(Brush.linearGradient(theme.frame, start = Offset.Zero, end = Offset(w, w)), size = Size(w, w - u * 0.6f), cornerRadius = CornerRadius(u * 1.4f))
-        val o = Offset(u * 0.7f, u * 0.7f)
-        val g = w - u * 1.4f - u * 0.6f
-        drawRect(theme.cell, topLeft = o, size = Size(g, g))
-        val q = g * 0.4f
-        val tones = listOf(Palette.red to Offset(0f, 0f), Palette.green to Offset(g - q, 0f), Palette.blue to Offset(0f, g - q), Palette.yellow to Offset(g - q, g - q))
-        tones.forEach { (t, d) ->
-            drawRect(Brush.linearGradient(listOf(t.light, t.dark), start = o + d, end = o + d + Offset(q, q)), topLeft = o + d, size = Size(q, q))
-            drawRoundRect(theme.cell, topLeft = o + d + Offset(q * 0.18f, q * 0.18f), size = Size(q * 0.64f, q * 0.64f), cornerRadius = CornerRadius(q * 0.1f))
-        }
-        val m = o + Offset(g / 2, g / 2)
-        drawCircle(Palette.gold, radius = g * 0.08f, center = m)
+    // The real board artwork, scaled down.
+    Canvas(Modifier.size(104.dp)) {
+        val u = size.width / (com.vishnu.ludo.game.BoardGeometry.GRID + 1.2f)
+        drawBoard(u, Offset(0.6f * u, 0.6f * u), 0, theme)
     }
 }
 
@@ -308,7 +297,11 @@ private fun ItemCard(
             Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
             Spacer(Modifier.height(8.dp))
             Text(
-                if (name.startsWith("VIP")) "👑 VIP only" else "🏆 " + tr("SEASON PASS"),
+                when {
+                    name.startsWith("VIP") -> "👑 VIP only"
+                    name == "Lucky Charm" -> "🎁 Starter bundle"
+                    else -> "🏆 " + tr("SEASON PASS")
+                },
                 color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f)).padding(vertical = 8.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

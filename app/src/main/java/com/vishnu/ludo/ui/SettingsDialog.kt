@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,24 @@ fun SettingsDialog(settings: Settings, onClose: () -> Unit, onNotifications: (Bo
             )
             Label("🌐  " + tr("Language"))
             Choice(Strings.LANGUAGES, settings.language, settings::updateLanguage)
+            Spacer(Modifier.height(14.dp))
+            var rules by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Text(
+                (if (rules) "▾  " else "▸  ") + tr("How to play"),
+                color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { rules = !rules }.padding(vertical = 6.dp),
+            )
+            if (rules) {
+                listOf(
+                    "🎲 Roll a 6 to bring a pawn out of your yard (in Quick mode pawns start out).",
+                    "👣 Move pawns round the board by the number rolled, then up your coloured path to the centre.",
+                    "⚔️ Land on a rival's pawn to send it back to their yard — and roll again.",
+                    "⭐ Star squares are safe: nobody can be captured there.",
+                    "6️⃣ A six, a capture or a pawn reaching home gives another roll. Three sixes in a row lose the turn.",
+                    "🏆 Classic: get all 4 pawns home first. Quick: the first 2 home wins.",
+                    "⏱️ Take too long and the game plays your move for you.",
+                ).forEach { Text(tr(it), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+            }
         }
     }
 }

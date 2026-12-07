@@ -51,6 +51,13 @@
           ".validate": "newData.hasChildren(['name', 'avatar', 'wins', 'at']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 200 && newData.child('wins').isNumber() && newData.child('at').val() === now && ((!data.exists() && newData.child('wins').val() === 1) || (data.exists() && newData.child('wins').val() === data.child('wins').val() + 1 && now - data.child('at').val() > 60000))"
         }
       }
+    },
+    "matchmaking": {
+      "$key": {
+        ".read": "auth != null && $key.matches(/^(CLASSIC|QUICK)_[24]$/)",
+        ".write": "auth != null && $key.matches(/^(CLASSIC|QUICK)_[24]$/)",
+        ".validate": "!newData.exists() || (newData.hasChildren(['code', 'at']) && newData.child('code').isString() && newData.child('code').val().length === 6 && newData.child('at').isNumber() && newData.child('at').val() <= now + 60000)"
+      }
     }
   }
 }

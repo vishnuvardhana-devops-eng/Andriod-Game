@@ -100,6 +100,30 @@ class FirebaseRoomBackend(private val db: FirebaseDatabase = FirebaseDatabase.ge
         runCatching { rooms.child(code).removeValue().await() }
     }
 
+    override suspend fun transactSlot(key: String, change: (MatchSlot?) -> MatchSlot?): MatchSlot? {
+        val ref = db.getReference("matchmaking").child(key)
+        // Like rooms: make sure the server's value is here before the transaction's first pass.
+        runCatching { withTimeoutOrNull(5000) { ref.get().await() } }
+        return suspendCancellableCoroutine { cont ->
+            ref.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(current: MutableData): Transaction.Result {
+                    @Suppress("UNCHECKED_CAST")
+                    val m = current.value as? Map<String, Any?>
+                    val slot = m?.let { v -> (v["code"] as? String)?.let { c -> MatchSlot(c, (v["at"] as? Number)?.toLong() ?: 0L) } }
+                    val next = change(slot)
+                    current.value = next?.let { mapOf("code" to it.code, "at" to it.at) }
+                    return Transaction.success(current)
+                }
+                override fun onComplete(error: DatabaseError?, committed: Boolean, snapshot: DataSnapshot?) {
+                    if (error != null) { cont.resumeWithException(error.toException()); return }
+                    @Suppress("UNCHECKED_CAST")
+                    val v = snapshot?.value as? Map<String, Any?>
+                    cont.resume(v?.let { (it["code"] as? String)?.let { c -> MatchSlot(c, (it["at"] as? Number)?.toLong() ?: 0L) } })
+                }
+            })
+        }
+    }
+
     /** `reactions/{code}/{uid} = {k, at}`: one live reaction per player, kept apart from the game transactions. */
     private val reactionsRef = db.getReference("reactions")
 

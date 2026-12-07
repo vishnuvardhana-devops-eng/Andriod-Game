@@ -148,7 +148,7 @@ class EconomyStore(context: Context, private val today: () -> Long = { LocalDate
     }
 
     /** Gives an exclusive item. Returns false if it was already owned. */
-    private fun grantItem(kind: String, id: String): Boolean {
+    fun grantItem(kind: String, id: String): Boolean {
         val edit = prefs.edit()
         val fresh = when (kind) {
             "dice" -> (id !in ownedDice).also { ownedDice = ownedDice + id; edit.putStringSet("ownedDice", ownedDice) }

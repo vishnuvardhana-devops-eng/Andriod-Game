@@ -152,7 +152,7 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(14.dp))
             Card {
-                CardTitle("Statistics · vs computer")
+                CardTitle("Statistics · solo & online")
                 val items = listOf(
                     Triple("🎮", "Played", stats.played.toString()),
                     Triple("🏆", "Wins", stats.wins.toString()),

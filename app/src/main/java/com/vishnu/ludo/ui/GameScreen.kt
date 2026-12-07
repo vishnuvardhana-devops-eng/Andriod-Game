@@ -85,7 +85,7 @@ fun GameScreen(
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        vm.headline,
+                        tr(vm.headline),
                         color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 2.sp,
                     )
                     Text(

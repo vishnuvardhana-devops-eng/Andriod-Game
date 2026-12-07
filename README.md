@@ -25,6 +25,40 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 |---|---|---|
 | ![Setup](docs/screenshots/setup.png) | ![Profile](docs/screenshots/profile.png) | ![Characters](docs/screenshots/characters_dice.png) |
 
+## What's new in v1.9
+
+| Get coins | New boards |
+|---|---|
+| ![Coins](docs/screenshots/coin_store.png) | ![Boards](docs/screenshots/boards.png) |
+
+- **Quick match with real players:** Play Online → Quick Match (2 or 4 players, Classic or Quick).
+  - Players looking for the same game are put at one table automatically, and the host's phone starts it when it's full.
+  - A 4-player table starts with whoever is there after 40 s.
+  - If nobody is around after a minute, the game says so and offers Play Solo; there are no fake players.
+  - Friends' rooms with codes still work as before.
+- **Clearer names:**
+  - Play Online: real players or your friends
+  - Play Solo: beat Aarav, Diya & Kabir
+  - Family Mode: 2–4 players on one phone
+- **The + next to your coins opens Get Coins:**
+  - free ways to earn first: video, free chest, Lucky Spin, missions, invites
+  - then two ₹10 options: 3,000 coins, or a one-time Starter Bundle with 5,000 coins and the Lucky Charm dice
+  - VIP at ₹50 a month
+- **New boards** with their own art: Teak Wood, Cricket Stadium, Neon Arcade, Candy Land, Rangoli Festival, Ocean
+  Breeze, Marble Palace, Starry Night. Shop previews show the real board.
+- **Better dice:** real materials (polished gold and chrome, black onyx, see-through gems, wood grain) and new dice.
+- **Rating prompt:** Google Play's own sheet, after a player's 3rd win, at most once a month.
+- **How to play** in Settings.
+
+### Setup only you can do (for v1.9)
+- Paste the updated `database.rules.json` (new node: `matchmaking`).
+- Play Console products:
+  - **`coins_pack_10`**: consumable, ₹10 (Play's lowest price in India)
+  - **`starter_bundle_10`**: one-time, ₹10
+  - **`vip_monthly`**: subscription, ₹50/month
+
+  They replace the v1.8 coin packs (`coins_5000`, `coins_15000`, `coins_50000`), which are no longer used.
+
 ## What's new in v1.8
 
 | Snakes & Ladders | Season pass | VIP & coin packs | Hindi |
@@ -71,11 +105,7 @@ Ludo is the most-downloaded mobile game genre in India, so this is our starting 
 ### Setup only you can do (for v1.8)
 1. **Database rules:** paste `database.rules.json` into Firebase console → Realtime Database → Rules. New nodes:
    `reactions`, `referrals`, `leaderboard`. Without this, reactions, invites and the leaderboard are refused.
-2. **Play Console → Monetize → Products:**
-   - in-app products `coins_5000`, `coins_15000` and `coins_50000` (consumable)
-   - a subscription `vip_monthly`
-
-   Each button appears once its product exists.
+2. **Play Console products:** see v1.9 above.
 3. **AdMob:**
    - create an **App open** ad unit and put its ID in `gradle.properties` as `admob.appOpenId`
    - turn on **Mediation** for AppLovin and Unity Ads (free accounts on their sites)

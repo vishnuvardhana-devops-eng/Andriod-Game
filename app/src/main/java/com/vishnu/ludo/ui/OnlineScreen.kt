@@ -85,14 +85,19 @@ fun OnlineScreen(
     soundOn: Boolean,
     onToggleSound: () -> Unit,
     onBack: () -> Unit,
+    /** Gives up on quick match and opens a solo game instead. */
+    onPlaySolo: () -> Unit = onBack,
 ) {
     val room = online.room
     val user = auth.user
     when {
-        !auth.available -> SimplePage("PLAY WITH FRIENDS", onBack) { SetupNeeded() }
+        !auth.available -> SimplePage("PLAY ONLINE", onBack) { SetupNeeded() }
         user == null -> SimplePage("SIGN IN", onBack) { SignIn(auth) }
-        room == null -> SimplePage("PLAY WITH FRIENDS", onBack) {
+        room == null -> SimplePage("PLAY ONLINE", onBack) {
             OnlineHome(auth, online, profile)
+        }
+        room.status == RoomStatus.LOBBY && room.isPublic -> SimplePage("QUICK MATCH", onBack = { online.cancelSearch() }) {
+            FindingPlayers(online, onPlaySolo = { online.cancelSearch(); onPlaySolo() })
         }
         room.status == RoomStatus.LOBBY -> SimplePage("ROOM", onBack = { online.leaveRoom() }) { Lobby(online) }
         else -> {
@@ -402,6 +407,36 @@ private fun OnlineHome(auth: AuthManager, online: OnlineViewModel, profile: Prof
     }
     Spacer(Modifier.height(18.dp))
 
+    // Quick match: real players looking for the same game right now.
+    var qPlayers by rememberSaveable { mutableIntStateOf(2) }
+    var qRules by rememberSaveable { mutableStateOf(Ruleset.QUICK) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Palette.red.light, Palette.red.base, Palette.red.dark)))
+            .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Palette.goldDark)), RoundedCornerShape(26.dp))
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("⚡  QUICK MATCH", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 1.sp)
+        Text("Play with real players from anywhere", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("👥 2 players", qPlayers == 2, Modifier.weight(1f)) { qPlayers = 2 }
+            Chip("👥 4 players", qPlayers == 4, Modifier.weight(1f)) { qPlayers = 4 }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Ruleset.entries.forEach { r ->
+                Chip((if (r == Ruleset.QUICK) "⚡ " else "👑 ") + r.title, r == qRules, Modifier.weight(1f)) { qRules = r }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        GoldButton(if (online.working) "SEARCHING…" else "FIND PLAYERS") { online.quickMatch(me, qRules, qPlayers) }
+    }
+    Spacer(Modifier.height(14.dp))
+
     GlassCard {
         Text("🏠  CREATE A ROOM", color = Palette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.sp)
         Text("Get a code and share it with friends", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
@@ -565,4 +600,82 @@ private fun Connecting() {
     Spacer(Modifier.height(60.dp))
     Spinner()
     WaitingDots("Connecting to the table")
+}
+
+/** Quick match waiting room: a radar while seats fill with real players, and an honest way out if nobody comes. */
+@Composable
+private fun FindingPlayers(online: OnlineViewModel, onPlaySolo: () -> Unit) {
+    val room = online.room ?: return
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    val waited = ((now - online.searchStartedAt.takeIf { it > 0 }.let { it ?: now }) / 1000).coerceAtLeast(0)
+    val radar by androidx.compose.animation.core.rememberInfiniteTransition(label = "radar").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800)), label = "r",
+    )
+    Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            for (k in 0 until 3) {
+                val t = (radar + k / 3f) % 1f
+                drawCircle(Palette.gold.copy(alpha = 0.6f * (1 - t)), radius = size.minDimension / 2 * t, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(4f))
+            }
+            drawArc(
+                androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Transparent, Palette.gold.copy(alpha = 0.5f)), center = c),
+                startAngle = radar * 360f - 60f, sweepAngle = 60f, useCenter = true,
+            )
+        }
+        AppIcon(84.dp)
+    }
+    Spacer(Modifier.height(10.dp))
+    val full = room.members.size >= room.maxPlayers
+    Text(
+        if (full) "Players found! Starting…" else "Finding players… ${room.members.size}/${room.maxPlayers}",
+        color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp,
+    )
+    Text(
+        "${room.ruleset.title} · ${room.maxPlayers} players · %d:%02d".format(waited / 60, waited % 60),
+        color = Palette.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+    )
+    Spacer(Modifier.height(16.dp))
+    // Seats fill in as players join.
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val members = room.ordered
+        for (i in 0 until room.maxPlayers) {
+            val m = members.getOrNull(i)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
+                if (m != null) {
+                    val pop = remember(m.uid) { Animatable(0f) }
+                    LaunchedEffect(m.uid) { pop.animateTo(1f, spring(dampingRatio = 0.4f)) }
+                    Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { AvatarImage(m.avatar, 56.dp) }
+                    Text(m.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                } else {
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).border(2.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("?", color = Color.White.copy(alpha = 0.5f), fontSize = 22.sp, fontWeight = FontWeight.Black) }
+                    Text("…", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    if (room.maxPlayers == 4 && room.members.size >= 2 && !full) {
+        Text("The game starts with everyone here after 40 seconds", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+    }
+    // Nobody around: say so plainly and offer a game against the computer.
+    if (room.members.size == 1 && waited >= 60) {
+        GlassCard {
+            Text("Not many players online right now", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text("Keep searching, invite a friend, or play solo and come back later.", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            GoldButton("PLAY SOLO", onPlaySolo)
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    Text(
+        "Cancel",
+        color = Color.White.copy(alpha = 0.8f),
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { online.cancelSearch() }.padding(horizontal = 18.dp, vertical = 8.dp),
+    )
 }

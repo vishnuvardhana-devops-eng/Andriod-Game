@@ -36,7 +36,7 @@ android {
         targetSdk = 36
         // CI passes VERSION_CODE (grows with every build) so every bundle can be uploaded to Play.
         versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 10).coerceAtLeast(10)
-        versionName = "1.8.0"
+        versionName = "1.9.0"
 
         // AdMob. Real IDs live in gradle.properties (admob.appId, admob.rewardedId, admob.interstitialId,
         // admob.bannerId). Missing IDs fall back to Google's test ads (the banner is hidden instead).
@@ -52,9 +52,9 @@ android {
         // Play Billing product for "Remove ads" (create it in Play Console → Monetize → In-app products).
         buildConfigField("String", "REMOVE_ADS_PRODUCT", "\"" + (prop("billing.removeAdsId") ?: "remove_ads") + "\"")
         // Coin packs (consumable in-app products) and VIP (a monthly subscription), created in Play Console.
-        buildConfigField("String", "COINS_SMALL_PRODUCT", "\"" + (prop("billing.coinsSmallId") ?: "coins_5000") + "\"")
-        buildConfigField("String", "COINS_MEDIUM_PRODUCT", "\"" + (prop("billing.coinsMediumId") ?: "coins_15000") + "\"")
-        buildConfigField("String", "COINS_LARGE_PRODUCT", "\"" + (prop("billing.coinsLargeId") ?: "coins_50000") + "\"")
+        // Kept cheap on purpose: ₹10 each, Play's lowest price in India.
+        buildConfigField("String", "COINS_PACK_PRODUCT", "\"" + (prop("billing.coinsPackId") ?: "coins_pack_10") + "\"")
+        buildConfigField("String", "STARTER_PRODUCT", "\"" + (prop("billing.starterId") ?: "starter_bundle_10") + "\"")
         buildConfigField("String", "VIP_PRODUCT", "\"" + (prop("billing.vipId") ?: "vip_monthly") + "\"")
     }
 
@@ -149,6 +149,8 @@ dependencies {
     implementation(libs.installreferrer)
     // Local reminders (free spin, chest, missions) a few times a day at most.
     implementation(libs.androidx.work)
+    // Asks happy players for a Play Store rating, in the app (Google decides how often it shows).
+    implementation(libs.play.review)
     implementation(libs.androidx.core.splashscreen)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)

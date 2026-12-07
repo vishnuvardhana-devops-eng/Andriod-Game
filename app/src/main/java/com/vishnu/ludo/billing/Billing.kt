@@ -40,6 +40,8 @@ class Billing(
     private val onOwnedChanged: (Boolean) -> Unit,
     private val onCoins: (Int) -> Unit = {},
     private val onVipChanged: (Boolean) -> Unit = {},
+    /** The one-time starter bundle was bought (also on restore): give its dice. */
+    private val onStarter: () -> Unit = {},
 ) : BillingClientStateListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = context.applicationContext.getSharedPreferences("billing", Context.MODE_PRIVATE)
@@ -53,6 +55,12 @@ class Billing(
 
     /** Prices of the coin packs that exist in Play, by product id. */
     var packPrices by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** Starter bundle price (null = not available or already bought). */
+    var starterPrice by mutableStateOf<String?>(null)
+        private set
+    var starterOwned by mutableStateOf(false)
         private set
 
     /** Monthly VIP price (null = not available). */
@@ -89,7 +97,8 @@ class Billing(
     }
 
     private suspend fun loadProducts() {
-        query(listOf(BuildConfig.REMOVE_ADS_PRODUCT) + PACKS.map { it.id }, BillingClient.ProductType.INAPP).forEach { details[it.productId] = it }
+        query(listOf(BuildConfig.REMOVE_ADS_PRODUCT, BuildConfig.STARTER_PRODUCT) + PACKS.map { it.id }, BillingClient.ProductType.INAPP).forEach { details[it.productId] = it }
+        starterPrice = details[BuildConfig.STARTER_PRODUCT]?.oneTimePurchaseOfferDetails?.formattedPrice
         query(listOf(VIP), BillingClient.ProductType.SUBS).forEach { details[it.productId] = it }
         price = details[BuildConfig.REMOVE_ADS_PRODUCT]?.oneTimePurchaseOfferDetails?.formattedPrice
         packPrices = PACKS.mapNotNull { p -> details[p.id]?.oneTimePurchaseOfferDetails?.formattedPrice?.let { p.id to it } }.toMap()
@@ -106,6 +115,7 @@ class Billing(
             removeAds.forEach { acknowledge(it) }
             onOwnedChanged(removeAds.any { it.purchaseState == Purchase.PurchaseState.PURCHASED })
             inapp.purchasesList.filter { p -> PACKS.any { it.id in p.products } }.forEach { grantPack(it) }
+            inapp.purchasesList.filter { BuildConfig.STARTER_PRODUCT in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }.forEach { grantStarter(it) }
         }
         val subs = runCatching {
             client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build())
@@ -120,6 +130,7 @@ class Billing(
     fun buy(activity: Activity) = launch(activity, BuildConfig.REMOVE_ADS_PRODUCT)
     fun buyPack(activity: Activity, id: String) = launch(activity, id)
     fun buyVip(activity: Activity) = launch(activity, VIP)
+    fun buyStarter(activity: Activity) = launch(activity, BuildConfig.STARTER_PRODUCT)
 
     private fun launch(activity: Activity, id: String) {
         val d = details[id] ?: run { message = "Not available right now. Please try again later."; return }
@@ -156,6 +167,7 @@ class Billing(
                         scope.launch { acknowledge(p) }
                     }
                     PACKS.any { it.id in p.products } -> scope.launch { grantPack(p) }
+                    BuildConfig.STARTER_PRODUCT in p.products -> scope.launch { grantStarter(p) }
                 }
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { refreshOwned() }
@@ -178,6 +190,21 @@ class Billing(
         runCatching { client.consumePurchase(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) }
     }
 
+    /** Starter bundle: coins once per purchase token, the dice every time it's restored. Never consumed (one per player). */
+    private suspend fun grantStarter(p: Purchase) {
+        starterOwned = true
+        starterPrice = null
+        onStarter()
+        val granted = prefs.getStringSet("granted", emptySet())!!
+        if (p.purchaseToken !in granted) {
+            prefs.edit().putStringSet("granted", (granted + p.purchaseToken).toList().takeLast(200).toSet()).commit()
+            onCoins(STARTER_COINS)
+            message = "Starter bundle unlocked: +$STARTER_COINS coins and the Lucky Charm dice! 🎉"
+            Track.event("starter_purchased")
+        }
+        acknowledge(p)
+    }
+
     private suspend fun acknowledge(p: Purchase) {
         if (p.purchaseState != Purchase.PurchaseState.PURCHASED || p.isAcknowledged) return
         runCatching {
@@ -186,11 +213,9 @@ class Billing(
     }
 
     companion object {
-        val PACKS = listOf(
-            CoinPack(BuildConfig.COINS_SMALL_PRODUCT, 5_000, null),
-            CoinPack(BuildConfig.COINS_MEDIUM_PRODUCT, 15_000, "POPULAR"),
-            CoinPack(BuildConfig.COINS_LARGE_PRODUCT, 50_000, "BEST VALUE"),
-        )
+        /** One small pack, bought as often as wanted. */
+        val PACKS = listOf(CoinPack(BuildConfig.COINS_PACK_PRODUCT, 3_000, null))
+        const val STARTER_COINS = 5_000
         val VIP: String get() = BuildConfig.VIP_PRODUCT
         const val VIP_DAILY_COINS = 500
     }

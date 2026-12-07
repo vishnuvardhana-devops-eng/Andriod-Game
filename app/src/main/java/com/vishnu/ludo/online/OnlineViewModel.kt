@@ -106,6 +106,62 @@ class OnlineViewModel : ViewModel(), GameController {
         enter(r.code)
     }
 
+    /** When this phone started looking for a quick match (0 = not searching). */
+    var searchStartedAt by mutableStateOf(0L)
+        private set
+    private var lastQuick: Triple<Member, Ruleset, Int>? = null
+    private var matchJob: Job? = null
+
+    /** Quick match: play with whoever is looking for the same game right now. */
+    fun quickMatch(me: Member, ruleset: Ruleset, players: Int) = lobbyCall {
+        lastQuick = Triple(me, ruleset, players)
+        val r = service!!.quickMatch(me.copy(uid = uid), ruleset, players)
+        searchStartedAt = System.currentTimeMillis()
+        enter(r.code)
+    }
+
+    /** Runs while waiting in a quick-match room: the host keeps it listed and starts it when it fills up. */
+    private fun runMatchmaking() {
+        matchJob?.cancel()
+        val svc = service ?: return
+        matchJob = viewModelScope.launch {
+            var hostGoneSince = 0L
+            while (isActive) {
+                delay(2000)
+                val r = room ?: break
+                if (!r.isPublic || r.status != RoomStatus.LOBBY) break
+                val now = svc.backend.now()
+                if (r.host == uid) {
+                    val enough = r.isFull || (r.maxPlayers == 4 && r.members.size >= 2 && now - r.createdAt >= RoomService.FILL_WAIT_MS)
+                    if (enough) {
+                        runCatching { svc.unlist(r); svc.start(r.code, uid) }
+                    } else {
+                        runCatching { svc.heartbeat(r) }
+                    }
+                } else {
+                    // The host vanished (app closed): look for another table.
+                    val hostOnline = r.members[r.host]?.online == true
+                    if (!hostOnline) {
+                        if (hostGoneSince == 0L) hostGoneSince = now
+                        if (now - hostGoneSince > 8_000) { requeue(); break }
+                    } else hostGoneSince = 0L
+                }
+            }
+        }
+    }
+
+    private fun requeue() {
+        val q = lastQuick ?: return
+        leaveRoom()
+        quickMatch(q.first, q.second, q.third)
+    }
+
+    /** Stop searching (leaves the waiting room). */
+    fun cancelSearch() {
+        searchStartedAt = 0L
+        leaveRoom()
+    }
+
     fun join(code: String, me: Member) = lobbyCall {
         when (val res = service!!.join(code.trim(), me.copy(uid = uid))) {
             is JoinResult.Joined -> enter(res.room.code)
@@ -122,6 +178,10 @@ class OnlineViewModel : ViewModel(), GameController {
 
     /** Leave the room (lobby: removes you; running game: the table plays your turns). */
     fun leaveRoom() {
+        val leaving = room
+        if (leaving != null && leaving.isPublic && leaving.status == RoomStatus.LOBBY && leaving.host == uid && leaving.members.size == 1) {
+            viewModelScope.launch { runCatching { service?.unlist(leaving) } }
+        }
         val code = room?.code
         stopObserving()
         room = null
@@ -172,6 +232,7 @@ class OnlineViewModel : ViewModel(), GameController {
             }
         }
         replayJob = viewModelScope.launch { for (r in updates) replay(r) }
+        runMatchmaking()
         reactions = emptyMap()
         reactionsJob = viewModelScope.launch {
             runCatching {
@@ -200,7 +261,7 @@ class OnlineViewModel : ViewModel(), GameController {
     }
 
     private fun stopObserving() {
-        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel(); reactionsJob?.cancel()
+        observeJob?.cancel(); replayJob?.cancel(); watchdogJob?.cancel(); reactionsJob?.cancel(); matchJob?.cancel()
         updates.close()
     }
 
@@ -418,6 +479,7 @@ class OnlineViewModel : ViewModel(), GameController {
     }
 
     private fun resetForRematch() {
+        runMatchmaking()
         state = null
         shownSeq = -1
         reported = false
