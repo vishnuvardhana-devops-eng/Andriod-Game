@@ -87,10 +87,15 @@ class AuthManager(private val context: Context) {
             } else {
                 error = "Unexpected sign-in response. Please try again."
             }
-        } catch (_: GetCredentialCancellationException) {
-            // User closed the picker: nothing to report.
+        } catch (e: GetCredentialCancellationException) {
+            // Closing the picker looks the same as a rejected account (e.g. a SHA-1 / OAuth client mismatch),
+            // so don't stay silent: log it and tell the person what to try.
+            android.util.Log.w("AuthManager", "Google sign-in cancelled: ${e.type} ${e.message}", e)
+            error = "Google sign-in was cancelled or blocked. If you picked an account and came back here, " +
+                "please try again in a few minutes. (${e.javaClass.simpleName})"
         } catch (e: Exception) {
-            error = friendly(e)
+            android.util.Log.e("AuthManager", "Google sign-in failed", e)
+            error = "Google sign-in failed: ${e.javaClass.simpleName}: ${e.message ?: "no details"}"
         } finally {
             busy = false
         }
